@@ -1,0 +1,8 @@
+{
+  "name": "MicroDrama 3D Studio",
+  "description": "Generate 60-second Roblox-style 3D animated micro-dramas from any story prompt with synchronized Gemini voices, automated 3D QA, and WebM export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
