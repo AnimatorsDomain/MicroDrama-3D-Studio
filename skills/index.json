@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "pack": "jakessworld",
+  "title": "@JakessWorld Comedy Shorts Directing Pack",
+  "description": "Ordered skill modules that steer MicroDrama 3D Studio into fast-paced @JakessWorld Roblox-style comedy Shorts with the permanent trio cast, 12 expressions, 11 poses, snappy 9:16 cuts, and the grayscale shock-collage ending.",
+  "skills": [
+    {
+      "id": "jakessworld-showrunner",
+      "title": "@JakessWorld Showrunner Formula",
+      "path": "skills/jakessworld-showrunner/SKILL.md",
+      "target": "all",
+      "priority": 10,
+      "summary": "0-2s high-stakes hook, 10-14 ultra-snappy beats (6-14 words verbatim banter), escalating stupidity, beat-1 callback twist, and strict no-prefix/no-stage-direction rules."
+    },
+    {
+      "id": "jakessworld-cast",
+      "title": "@JakessWorld Permanent Trio Cast Bible",
+      "path": "skills/jakessworld-cast/SKILL.md",
+      "target": "all",
+      "priority": 20,
+      "summary": "Locked 3-character comedy trio (Leo straight man, Max overconfident wingman, Kevin chaos dimwit) with valid drama.ts hex colors, hairStyle/voiceName enums, and >=1.4m y=0 staging rules."
+    },
+    {
+      "id": "jakessworld-expressions-poses",
+      "title": "@JakessWorld Expressions & Poses Guide",
+      "path": "skills/jakessworld-expressions-poses/SKILL.md",
+      "target": "all",
+      "priority": 30,
+      "summary": "Comedic trigger matrix for all 12 expressions (incl. dumb, laugh, deadpan, mindblown, cry, wink) and 11 poses (incl. wave, shrug, facepalm, celebrate, think)."
+    },
+    {
+      "id": "jakessworld-camera-pacing",
+      "title": "@JakessWorld 9:16 Camera & Pacing",
+      "path": "skills/jakessworld-camera-pacing/SKILL.md",
+      "target": "all",
+      "priority": 40,
+      "summary": "Snappy vertical 9:16 shot cadence, reaction cut alternation, dramatic zooms, final shock-freeze framing, and strict z >= 2.4 safety bounds."
+    },
+    {
+      "id": "jakessworld-grayscale-ending",
+      "title": "@JakessWorld Grayscale Shock-Collage Ending",
+      "path": "skills/jakessworld-grayscale-ending/SKILL.md",
+      "target": "all",
+      "priority": 50,
+      "summary": "Rec.709 high-contrast grayscale freeze-frame spec with radial vignette, micro shake hit, 2-3 tilted white-bordered polaroid reaction cutouts, and exact endingEffect JSON contract."
+    },
+    {
+      "id": "jakessworld-captions-audio",
+      "title": "@JakessWorld Captions, Voices & SFX Timing",
+      "path": "skills/jakessworld-captions-audio/SKILL.md",
+      "target": "blueprint",
+      "priority": 60,
+      "summary": "2-3 word bold uppercase pop-in captions, speaker highlight colors, ElevenLabs eleven_flash_v2_5/eleven_multilingual_v2 voice locking, and SFX cue timing for twists and ending freeze."
+    }
+  ]
+}

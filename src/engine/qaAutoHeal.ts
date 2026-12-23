@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import type { CharacterSpec, MicroDramaBlueprint, PropSpec, QaFixLog, Vec3 } from '../types/drama';
+import type {
+  CharacterSpec,
+  ExpressionType,
+  MicroDramaBlueprint,
+  PoseType,
+  PropSpec,
+  QaFixLog,
+  Vec3,
+} from '../types/drama';
+import {
+  normalizeEndingEffect,
+  VALID_EXPRESSIONS,
+  VALID_POSES,
+} from './blueprintValidator.ts';
 
 const ROOM_MARGIN = 3.8;
 const MIN_CHAR_SPACING = 1.1;
@@ -260,8 +273,15 @@ export function runStage4QaPass(
       };
     };
 
+    const expression: ExpressionType = VALID_EXPRESSIONS.includes(beat.expression)
+      ? beat.expression
+      : 'neutral';
+    const pose: PoseType = VALID_POSES.includes(beat.pose) ? beat.pose : 'idle';
+
     return {
       ...beat,
+      expression,
+      pose,
       camera: {
         ...beat.camera,
         startOffset: fixOffset(beat.camera.startOffset, 'startOffset'),
@@ -270,11 +290,19 @@ export function runStage4QaPass(
     };
   });
 
+  const normalizedEnding = normalizeEndingEffect(
+    blueprint.endingEffect,
+    nextChars,
+    nextBeats.length,
+  );
+  const { endingEffect: _ignoredEnding, ...baseBlueprint } = blueprint;
+
   return {
     blueprint: {
-      ...blueprint,
+      ...baseBlueprint,
       characters: nextChars,
       beats: nextBeats,
+      ...(normalizedEnding ? { endingEffect: normalizedEnding } : {}),
     },
     fixes,
   };

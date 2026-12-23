@@ -1,6 +1,9 @@
 import type {
   BeatSpec,
   CharacterSpec,
+  EndingEffectCardSpec,
+  EndingEffectPosition,
+  EndingEffectSpec,
   EnvironmentSpec,
   ExpressionType,
   HairStyle,
@@ -18,14 +21,40 @@ const VALID_ROOMS: RoomType[] = ['classroom', 'hallway', 'bedroom', 'cafe', 'str
 const VALID_PROPS: PropType[] = ['desk', 'locker', 'bed', 'chair', 'table', 'door', 'phone', 'plant'];
 const VALID_VOICES: VoiceName[] = ['Puck', 'Kore', 'Aoede', 'Fenrir', 'Charon', 'Zephyr'];
 const VALID_HAIR: HairStyle[] = ['blocky_short', 'ponytail', 'spiky', 'bob'];
-const VALID_EXPRESSIONS: ExpressionType[] = ['neutral', 'shocked', 'angry', 'smug', 'sad', 'sweating'];
-const VALID_POSES: PoseType[] = [
+export const VALID_EXPRESSIONS: ExpressionType[] = [
+  'neutral',
+  'shocked',
+  'angry',
+  'smug',
+  'sad',
+  'sweating',
+  'dumb',
+  'laugh',
+  'deadpan',
+  'mindblown',
+  'cry',
+  'wink',
+];
+export const VALID_POSES: PoseType[] = [
   'idle',
   'hands_on_head',
   'pointing',
   'holding_phone',
   'crossed_arms',
   'slumped',
+  'wave',
+  'shrug',
+  'facepalm',
+  'celebrate',
+  'think',
+];
+export const VALID_ENDING_POSITIONS: EndingEffectPosition[] = [
+  'top_left',
+  'top_right',
+  'bottom_left',
+  'bottom_right',
+  'mid_left',
+  'mid_right',
 ];
 const VALID_SHOTS: ShotType[] = [
   'wide',
@@ -100,6 +129,55 @@ function sanitizeTranscript(raw: string): string {
   // Strip accidental leading "Name: " speaker labels if the LLM included one
   const stripped = raw.replace(/^[A-Za-z0-9_ ]{1,24}:\s+/, '').trim();
   return stripped || 'Wait... did you just hear that?';
+}
+
+export function normalizeEndingEffect(
+  raw: unknown,
+  characters: CharacterSpec[],
+  beatCount: number,
+): EndingEffectSpec | undefined {
+  if (!raw || typeof raw !== 'object' || beatCount <= 0) {
+    return undefined;
+  }
+
+  const eff = raw as Record<string, unknown>;
+  if (eff.type !== 'grayscale_shock_collage') {
+    return undefined;
+  }
+
+  const charIds = new Set(characters.map((c) => c.id));
+  const rawCards = Array.isArray(eff.reactionCards) ? eff.reactionCards : [];
+  const reactionCards: EndingEffectCardSpec[] = [];
+
+  for (const item of rawCards) {
+    if (reactionCards.length >= 6) break;
+    if (!item || typeof item !== 'object') continue;
+    const card = item as Record<string, unknown>;
+    const characterId = typeof card.characterId === 'string' ? card.characterId.trim() : '';
+    const position = typeof card.position === 'string' ? card.position.trim() : '';
+    if (!characterId || !charIds.has(characterId)) continue;
+    if (!VALID_ENDING_POSITIONS.includes(position as EndingEffectPosition)) continue;
+
+    reactionCards.push({
+      characterId,
+      expression: VALID_EXPRESSIONS.includes(card.expression as ExpressionType)
+        ? (card.expression as ExpressionType)
+        : 'shocked',
+      position: position as EndingEffectPosition,
+      scale: Number(clamp(safeNumber(card.scale, 1.0), 0.4, 1.8).toFixed(2)),
+      tiltDeg: Number(clamp(safeNumber(card.tiltDeg, 0), -35, 35).toFixed(1)),
+      appearOffsetSec: Number(clamp(safeNumber(card.appearOffsetSec, 0), 0, 5).toFixed(2)),
+    });
+  }
+
+  return {
+    type: 'grayscale_shock_collage',
+    triggerBeatIndex: clamp(Math.round(safeNumber(eff.triggerBeatIndex, beatCount - 1)), 0, beatCount - 1),
+    contrast: Number(clamp(safeNumber(eff.contrast, 1.38), 0.8, 2.2).toFixed(2)),
+    vignette: Number(clamp(safeNumber(eff.vignette, 0.65), 0, 1).toFixed(2)),
+    shakePx: Number(clamp(safeNumber(eff.shakePx, 12), 0, 32).toFixed(1)),
+    reactionCards,
+  };
 }
 
 export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint {
@@ -279,6 +357,8 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
     normalizedBeats.map((b) => b.duration),
   );
 
+  const endingEffect = normalizeEndingEffect(obj.endingEffect, characters, beats.length);
+
   return {
     title:
       typeof obj.title === 'string' && obj.title.trim()
@@ -291,5 +371,6 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
     environment,
     characters,
     beats,
+    ...(endingEffect ? { endingEffect } : {}),
   };
 }

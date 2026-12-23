@@ -1,0 +1,343 @@
+{
+  "title": "The $100,000 Silent Hallway Challenge",
+  "logline": "Leo, Max, and Kevin just have to stay quiet in a school hallway to split $100,000—until Max's genius loophole and Kevin's love for shiny red boxes ruin everything.",
+  "environment": {
+    "roomType": "hallway",
+    "wallColor": "#cbd5e1",
+    "floorColor": "#475569",
+    "lightingMood": "fluorescent",
+    "props": [
+      {
+        "id": "locker_left_1",
+        "type": "locker",
+        "position": { "x": -3.6, "y": 0, "z": -3.5 },
+        "rotationY": 0,
+        "dimensions": { "width": 0.65, "height": 2.0, "depth": 0.55 }
+      },
+      {
+        "id": "locker_left_2",
+        "type": "locker",
+        "position": { "x": -2.8, "y": 0, "z": -3.5 },
+        "rotationY": 0,
+        "dimensions": { "width": 0.65, "height": 2.0, "depth": 0.55 }
+      },
+      {
+        "id": "hallway_door",
+        "type": "door",
+        "position": { "x": 0.0, "y": 0, "z": -3.7 },
+        "rotationY": 0,
+        "dimensions": { "width": 1.1, "height": 2.3, "depth": 0.2 }
+      },
+      {
+        "id": "locker_right_1",
+        "type": "locker",
+        "position": { "x": 2.8, "y": 0, "z": -3.5 },
+        "rotationY": 0,
+        "dimensions": { "width": 0.65, "height": 2.0, "depth": 0.55 }
+      },
+      {
+        "id": "hall_plant",
+        "type": "plant",
+        "position": { "x": 3.55, "y": 0, "z": -2.4 },
+        "rotationY": 0,
+        "dimensions": { "width": 0.55, "height": 1.25, "depth": 0.55 }
+      },
+      {
+        "id": "side_desk",
+        "type": "desk",
+        "position": { "x": -3.55, "y": 0, "z": -1.8 },
+        "rotationY": 1.57,
+        "dimensions": { "width": 1.4, "height": 0.78, "depth": 0.8 }
+      }
+    ]
+  },
+  "characters": [
+    {
+      "id": "leo",
+      "name": "Leo",
+      "voiceName": "Fenrir",
+      "skinColor": "#f1c27d",
+      "shirtColor": "#10b981",
+      "pantsColor": "#1e293b",
+      "hairColor": "#5c3a21",
+      "hairStyle": "blocky_short",
+      "position": { "x": 0.0, "y": 0, "z": 0.0 },
+      "rotationY": 0.05
+    },
+    {
+      "id": "max",
+      "name": "Max",
+      "voiceName": "Charon",
+      "skinColor": "#f5cba7",
+      "shirtColor": "#2563eb",
+      "pantsColor": "#334155",
+      "hairColor": "#18181b",
+      "hairStyle": "blocky_short",
+      "position": { "x": 1.65, "y": 0, "z": 0.25 },
+      "rotationY": -0.42
+    },
+    {
+      "id": "kevin",
+      "name": "Kevin",
+      "voiceName": "Puck",
+      "skinColor": "#e0ac69",
+      "shirtColor": "#f97316",
+      "pantsColor": "#1d4ed8",
+      "hairColor": "#facc15",
+      "hairStyle": "spiky",
+      "position": { "x": -1.65, "y": 0, "z": 0.25 },
+      "rotationY": 0.42
+    }
+  ],
+  "beats": [
+    {
+      "beatIndex": 0,
+      "speakerId": "leo",
+      "transcript": "If nobody makes a sound in this hallway, we split a hundred grand.",
+      "deliveryStyle": "urgent breathless hook",
+      "expression": "shocked",
+      "pose": "pointing",
+      "lookAtCharacterId": "max",
+      "camera": {
+        "shotType": "wide",
+        "startOffset": { "x": 0.3, "y": 1.94, "z": 5.2 },
+        "endOffset": { "x": -0.2, "y": 1.88, "z": 4.85 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 0.0,
+      "endTime": 4.29,
+      "duration": 4.29
+    },
+    {
+      "beatIndex": 1,
+      "speakerId": "max",
+      "transcript": "Relax, bro, I memorized the rulebook so we literally can't lose.",
+      "deliveryStyle": "smug fast know-it-all",
+      "expression": "smug",
+      "pose": "think",
+      "lookAtCharacterId": "leo",
+      "camera": {
+        "shotType": "medium",
+        "startOffset": { "x": -0.35, "y": 1.64, "z": 3.35 },
+        "endOffset": { "x": -0.15, "y": 1.58, "z": 2.95 },
+        "targetCharacterId": "max"
+      },
+      "startTime": 4.64,
+      "endTime": 8.8,
+      "duration": 4.16
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "kevin",
+      "transcript": "Wait, does that mean I can't wave at the sensor?",
+      "deliveryStyle": "bouncy innocent confusion",
+      "expression": "dumb",
+      "pose": "wave",
+      "lookAtCharacterId": "leo",
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": { "x": 0.85, "y": 1.66, "z": 3.15 },
+        "endOffset": { "x": 0.65, "y": 1.62, "z": 2.85 },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 9.15,
+      "endTime": 12.27,
+      "duration": 3.12
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "leo",
+      "transcript": "It measures sound, Kevin, not waving, just stand totally still.",
+      "deliveryStyle": "flat exhausted deadpan",
+      "expression": "deadpan",
+      "pose": "crossed_arms",
+      "lookAtCharacterId": "kevin",
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": { "x": 0.18, "y": 1.56, "z": 2.75 },
+        "endOffset": { "x": 0.05, "y": 1.53, "z": 2.48 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 12.62,
+      "endTime": 16.715,
+      "duration": 4.095
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "max",
+      "transcript": "Actually, if I play white noise, it cancels our footsteps out.",
+      "deliveryStyle": "overconfident fake science pitch",
+      "expression": "wink",
+      "pose": "holding_phone",
+      "lookAtCharacterId": "leo",
+      "camera": {
+        "shotType": "medium",
+        "startOffset": { "x": -0.4, "y": 1.62, "z": 3.25 },
+        "endOffset": { "x": -0.2, "y": 1.58, "z": 2.9 },
+        "targetCharacterId": "max"
+      },
+      "startTime": 17.065,
+      "endTime": 21.095,
+      "duration": 4.03
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "leo",
+      "transcript": "That's not how sound works! Turn your phone off right now!",
+      "deliveryStyle": "sharp panicked whisper-yell",
+      "expression": "angry",
+      "pose": "facepalm",
+      "lookAtCharacterId": "max",
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": { "x": -0.18, "y": 1.56, "z": 2.72 },
+        "endOffset": { "x": -0.04, "y": 1.53, "z": 2.46 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 21.445,
+      "endTime": 25.215,
+      "duration": 3.77
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "kevin",
+      "transcript": "Don't worry guys, I fixed it by unplugging the hallway speaker!",
+      "deliveryStyle": "cheerful oblivious chaos",
+      "expression": "laugh",
+      "pose": "celebrate",
+      "lookAtCharacterId": "leo",
+      "camera": {
+        "shotType": "wide",
+        "startOffset": { "x": -0.28, "y": 1.92, "z": 5.1 },
+        "endOffset": { "x": 0.2, "y": 1.86, "z": 4.75 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 25.565,
+      "endTime": 29.66,
+      "duration": 4.095
+    },
+    {
+      "beatIndex": 7,
+      "speakerId": "max",
+      "transcript": "Dude, that wasn't the speaker, you just armed the fire alarm!",
+      "deliveryStyle": "fast sweating realization",
+      "expression": "sweating",
+      "pose": "pointing",
+      "lookAtCharacterId": "kevin",
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": { "x": -0.88, "y": 1.66, "z": 3.15 },
+        "endOffset": { "x": -0.62, "y": 1.6, "z": 2.82 },
+        "targetCharacterId": "max"
+      },
+      "startTime": 30.01,
+      "endTime": 33.975,
+      "duration": 3.965
+    },
+    {
+      "beatIndex": 8,
+      "speakerId": "kevin",
+      "transcript": "Oh cool, so does this blinking red box give bonus points?",
+      "deliveryStyle": "curious clueless delight",
+      "expression": "dumb",
+      "pose": "shrug",
+      "lookAtCharacterId": "max",
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": { "x": 0.22, "y": 1.56, "z": 2.74 },
+        "endOffset": { "x": 0.08, "y": 1.53, "z": 2.48 },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 34.325,
+      "endTime": 38.03,
+      "duration": 3.705
+    },
+    {
+      "beatIndex": 9,
+      "speakerId": "leo",
+      "transcript": "Don't touch it! Wait, why are you smiling at that siren?",
+      "deliveryStyle": "rapid spiraling horror",
+      "expression": "mindblown",
+      "pose": "hands_on_head",
+      "lookAtCharacterId": "kevin",
+      "camera": {
+        "shotType": "dramatic_zoom",
+        "startOffset": { "x": 0.18, "y": 1.62, "z": 3.75 },
+        "endOffset": { "x": 0.04, "y": 1.54, "z": 2.46 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 38.38,
+      "endTime": 42.02,
+      "duration": 3.64
+    },
+    {
+      "beatIndex": 10,
+      "speakerId": "kevin",
+      "transcript": "I pushed the big red one twice so we win double!",
+      "deliveryStyle": "pure proud dimwit joy",
+      "expression": "laugh",
+      "pose": "celebrate",
+      "lookAtCharacterId": "leo",
+      "camera": {
+        "shotType": "medium",
+        "startOffset": { "x": 0.4, "y": 1.64, "z": 3.3 },
+        "endOffset": { "x": 0.18, "y": 1.58, "z": 2.92 },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 42.37,
+      "endTime": 45.49,
+      "duration": 3.12
+    },
+    {
+      "beatIndex": 11,
+      "speakerId": "leo",
+      "transcript": "And that's how we owed the school a hundred grand instead.",
+      "deliveryStyle": "dramatic horrified deadpan narrator",
+      "expression": "cry",
+      "pose": "slumped",
+      "lookAtCharacterId": "kevin",
+      "camera": {
+        "shotType": "wide",
+        "startOffset": { "x": 0.0, "y": 1.92, "z": 5.05 },
+        "endOffset": { "x": 0.0, "y": 1.86, "z": 4.65 },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 45.84,
+      "endTime": 49.61,
+      "duration": 3.77
+    }
+  ],
+  "endingEffect": {
+    "type": "grayscale_shock_collage",
+    "triggerBeatIndex": 11,
+    "contrast": 1.38,
+    "vignette": 0.66,
+    "shakePx": 14,
+    "reactionCards": [
+      {
+        "characterId": "leo",
+        "expression": "cry",
+        "position": "top_left",
+        "scale": 1.0,
+        "tiltDeg": -9,
+        "appearOffsetSec": 0.06
+      },
+      {
+        "characterId": "max",
+        "expression": "mindblown",
+        "position": "top_right",
+        "scale": 0.98,
+        "tiltDeg": 8,
+        "appearOffsetSec": 0.22
+      },
+      {
+        "characterId": "kevin",
+        "expression": "dumb",
+        "position": "mid_right",
+        "scale": 0.95,
+        "tiltDeg": -6,
+        "appearOffsetSec": 0.38
+      }
+    ]
+  }
+}

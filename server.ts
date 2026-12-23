@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { validateAndNormalizeBlueprint } from './src/engine/blueprintValidator.ts';
+import { listSkillSummaries, loadSkillsForTarget } from './src/engine/skillsLoader.ts';
 import {
   assignCastVoices,
   DEFAULT_ELEVENLABS_POOL,
@@ -564,7 +565,20 @@ const BLUEPRINT_SCHEMA = {
           deliveryStyle: { type: 'string' },
           expression: {
             type: 'string',
-            enum: ['neutral', 'shocked', 'angry', 'smug', 'sad', 'sweating'],
+            enum: [
+              'neutral',
+              'shocked',
+              'angry',
+              'smug',
+              'sad',
+              'sweating',
+              'dumb',
+              'laugh',
+              'deadpan',
+              'mindblown',
+              'cry',
+              'wink',
+            ],
           },
           pose: {
             type: 'string',
@@ -575,6 +589,11 @@ const BLUEPRINT_SCHEMA = {
               'holding_phone',
               'crossed_arms',
               'slumped',
+              'wave',
+              'shrug',
+              'facepalm',
+              'celebrate',
+              'think',
             ],
           },
           lookAtCharacterId: { type: 'string' },
@@ -620,6 +639,65 @@ const BLUEPRINT_SCHEMA = {
         ],
       },
     },
+    endingEffect: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['grayscale_shock_collage'] },
+        triggerBeatIndex: { type: 'integer' },
+        contrast: { type: 'number' },
+        vignette: { type: 'number' },
+        shakePx: { type: 'number' },
+        reactionCards: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              characterId: { type: 'string' },
+              expression: {
+                type: 'string',
+                enum: [
+                  'neutral',
+                  'shocked',
+                  'angry',
+                  'smug',
+                  'sad',
+                  'sweating',
+                  'dumb',
+                  'laugh',
+                  'deadpan',
+                  'mindblown',
+                  'cry',
+                  'wink',
+                ],
+              },
+              position: {
+                type: 'string',
+                enum: [
+                  'top_left',
+                  'top_right',
+                  'bottom_left',
+                  'bottom_right',
+                  'mid_left',
+                  'mid_right',
+                ],
+              },
+              scale: { type: 'number' },
+              tiltDeg: { type: 'number' },
+              appearOffsetSec: { type: 'number' },
+            },
+            required: [
+              'characterId',
+              'expression',
+              'position',
+              'scale',
+              'tiltDeg',
+              'appearOffsetSec',
+            ],
+          },
+        },
+      },
+      required: ['type', 'triggerBeatIndex', 'reactionCards'],
+    },
   },
   required: ['title', 'logline', 'environment', 'characters', 'beats'],
 };
@@ -627,6 +705,34 @@ const BLUEPRINT_SCHEMA = {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '32mb' }));
+
+  const MANDATORY_SKILLS_HEADER =
+    '# MANDATORY STUDIO SKILLS (CHECK & FOLLOW BEFORE DOING ANYTHING ELSE)\n' +
+    'Before writing, analyzing, polishing, or evaluating anything, read and obey every rule in the active skills below. ' +
+    'They define the studio style (@JakessWorld-inspired fast-paced vertical 3D comedy Shorts), permanent trio cast, expressions, poses, camera pacing, grayscale shock-collage ending, and captions.';
+
+  const buildSkillFirstInstruction = (
+    target: 'blueprint' | 'codirector' | 'evaluator',
+    baseInstruction: string,
+  ): string => {
+    const skills = loadSkillsForTarget(target, __dirname);
+    if (!skills) return baseInstruction;
+    return `${MANDATORY_SKILLS_HEADER}\n\n${skills}\n\n---\n\n# TASK INSTRUCTIONS\n${baseInstruction}`;
+  };
+
+  // Read-only active skills manifest inspection
+  app.get('/api/skills', (_req, res) => {
+    const skills = listSkillSummaries(__dirname);
+    res.json({
+      skills,
+      loadedCount: skills.filter((s) => s.loaded).length,
+      targetChars: {
+        blueprint: loadSkillsForTarget('blueprint', __dirname).length,
+        codirector: loadSkillsForTarget('codirector', __dirname).length,
+        evaluator: loadSkillsForTarget('evaluator', __dirname).length,
+      },
+    });
+  });
 
   // BYOK Environment Availability (booleans only, never returns keys)
   app.get('/api/byok/status', (req, res) => {
@@ -739,12 +845,15 @@ async function startServer() {
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
 
-      const systemInstruction = `You are a witty comedy & micro-drama showrunner directing a ~50-second stylized 3D vertical short.
-Create 10 to 12 snappy, genuinely funny, logically cohesive dialogue beats with 2 to 4 distinct characters.
-Story & Dialogue Quality Rules:
-- Write REAL, natural spoken banter with contractions, sharp comebacks, relatable social stakes, escalating comedic irony, and a satisfying punchline that ties back to beat 1.
-- Keep EVERY spoken "transcript" crisp and fast (6 to 15 words max) so subtitles pop cleanly at 2-3 words at a time.
+      const baseSystemInstruction = `You are the showrunner for a fast-paced @JakessWorld-style stylized 3D vertical comedy Short (~25-45 seconds).
+Honor whatever custom scenario, setting, or characters the user requests while channeling the crisp trio comedy rhythm:
+- Open with an immediate high-stakes hook in beat 1 (absurd rule, dare, challenge, or instant betrayal).
+- Create 10 to 12 ultra-snappy, escalating beats featuring a dynamic comedy trio when appropriate (normal straight man, overconfident slightly-dumb wingman, and chaotic dimwit—or the user's exact cast).
+- Write REAL, natural spoken banter with contractions, sharp comebacks, comedic irony, and a twist punchline on the final beat that ties back to beat 1.
+- Keep EVERY spoken "transcript" crisp and fast (6 to 14 words max) so subtitles pop cleanly at 2-3 words at a time.
 - Every beat's "transcript" MUST contain ONLY verbatim spoken words (no speaker name prefix, no stage directions).
+- Use the full expressive range of expressions (neutral, shocked, angry, smug, sad, sweating, dumb, laugh, deadpan, mindblown, cry, wink) and poses (idle, hands_on_head, pointing, holding_phone, crossed_arms, slumped, wave, shrug, facepalm, celebrate, think).
+- ALWAYS include "endingEffect" with type "grayscale_shock_collage" triggered on the final beat (triggerBeatIndex = last beat index) with 2-3 tilted reactionCards using valid characterId values matching the active skills.
 Staging & Camera Rules (CRITICAL):
 - Characters stand at y=0 within x/z in [-2.6, 2.6] and at least 1.4 units apart, facing each other toward +Z camera (rotationY between -0.9 and +0.9 rad).
 - Place 4 to 7 room props near walls/corners (z around -3.6 or x around +/-3.6) so center stage stays clear.
@@ -754,13 +863,15 @@ Staging & Camera Rules (CRITICAL):
   * medium / over_the_shoulder: z around +2.9 to +3.5, y around 1.6
   * closeup / dramatic_zoom: z around +2.45 to +2.85, y around 1.54 (never z < 2.4!)`;
 
+      const systemInstruction = buildSkillFirstInstruction('blueprint', baseSystemInstruction);
+
       let rawText = '';
       let usedModelLabel = '';
 
       if (backend === 'gemini') {
         const { ai, audioAi } = createGeminiClients(keys.geminiKey!);
         usedModelLabel = keys.geminiModel;
-        const blueprintInput = `Create a 60-second 3D micro-drama blueprint for this story prompt:\n\n${prompt}`;
+        const blueprintInput = `Follow ALL mandatory studio skills listed above first, then create a snappy 3D vertical comedy blueprint for this story prompt:\n\n${prompt}`;
 
         const runGenerateContentPreview = async (
           modelName: 'gemini-3-flash-preview' | 'gemini-2.5-flash' = 'gemini-3-flash-preview',
@@ -777,7 +888,7 @@ Staging & Camera Rules (CRITICAL):
                 thinkingConfig: { thinkingBudget: 0 },
               },
             }),
-            24_000,
+            28_000,
             `Stage 1 Blueprint (${modelName})`,
           );
           return (genRes.text || '').trim();
@@ -809,7 +920,7 @@ Staging & Camera Rules (CRITICAL):
                 generation_config: { thinking_level: 'low' },
                 store: false,
               }),
-              10_000,
+              22_000,
               'Stage 1 Blueprint generation',
             );
             rawText = interaction.output_text?.trim() || '';
@@ -850,7 +961,8 @@ Return STRICT JSON matching this top-level shape (no markdown):
     "props": [{ "id": string, "type": "desk"|"locker"|"bed"|"chair"|"table"|"door"|"phone"|"plant", "position": {"x":number,"y":0,"z":number}, "rotationY": number, "dimensions": {"width":number,"height":number,"depth":number} }]
   },
   "characters": [{ "id": string, "name": string, "voiceName": "Puck"|"Kore"|"Aoede"|"Fenrir"|"Charon"|"Zephyr", "skinColor":"#hex","shirtColor":"#hex","pantsColor":"#hex","hairColor":"#hex","hairStyle":"blocky_short"|"ponytail"|"spiky"|"bob","position":{"x":number,"y":0,"z":number},"rotationY":number }],
-  "beats": [{ "beatIndex": number, "speakerId": string, "transcript": string, "deliveryStyle": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating", "pose": "idle"|"hands_on_head"|"pointing"|"holding_phone"|"crossed_arms"|"slumped", "lookAtCharacterId": string, "camera": { "shotType": "wide"|"medium"|"closeup"|"over_the_shoulder"|"dramatic_zoom", "startOffset":{"x":number,"y":number,"z":number}, "endOffset":{"x":number,"y":number,"z":number}, "targetCharacterId": string } }]
+  "beats": [{ "beatIndex": number, "speakerId": string, "transcript": string, "deliveryStyle": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "pose": "idle"|"hands_on_head"|"pointing"|"holding_phone"|"crossed_arms"|"slumped"|"wave"|"shrug"|"facepalm"|"celebrate"|"think", "lookAtCharacterId": string, "camera": { "shotType": "wide"|"medium"|"closeup"|"over_the_shoulder"|"dramatic_zoom", "startOffset":{"x":number,"y":number,"z":number}, "endOffset":{"x":number,"y":number,"z":number}, "targetCharacterId": string } }],
+  "endingEffect": { "type": "grayscale_shock_collage", "triggerBeatIndex": number, "contrast": number, "vignette": number, "shakePx": number, "reactionCards": [{ "characterId": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "position": "top_left"|"top_right"|"bottom_left"|"bottom_right"|"mid_left"|"mid_right", "scale": number, "tiltDeg": number, "appearOffsetSec": number }] } (optional)
 }`;
         rawText = await withExponentialBackoff(() =>
           withTimeout(
@@ -1058,6 +1170,9 @@ Return STRICT JSON matching this top-level shape (no markdown):
 
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
+      const evaluatorSystemBase =
+        'Evaluate this micro-drama script using @JakessWorld-style vertical comedy criteria: reward immediate 0-2s hooks, trio escalation (straight man, overconfident wingman, chaotic dimwit), camera/pose/expression punch, and grayscale_shock_collage ending payoff.';
+      const evaluatorSystemInstruction = buildSkillFirstInstruction('evaluator', evaluatorSystemBase);
 
       const payloadText = blueprint
         ? JSON.stringify({
@@ -1065,16 +1180,25 @@ Return STRICT JSON matching this top-level shape (no markdown):
             logline: blueprint.logline,
             roomType: blueprint.environment?.roomType,
             characters: blueprint.characters?.map((c: { name: string }) => c.name),
+            endingEffect: blueprint.endingEffect
+              ? {
+                  type: blueprint.endingEffect.type,
+                  triggerBeatIndex: blueprint.endingEffect.triggerBeatIndex,
+                  reactionCardCount: blueprint.endingEffect.reactionCards?.length ?? 0,
+                }
+              : null,
             beats: blueprint.beats?.map(
               (b: {
                 speakerId: string;
                 transcript: string;
                 expression: string;
+                pose?: string;
                 camera?: { shotType: string };
               }) => ({
                 speakerId: b.speakerId,
                 transcript: b.transcript,
                 expression: b.expression,
+                pose: b.pose,
                 shotType: b.camera?.shotType,
               }),
             ),
@@ -1086,13 +1210,13 @@ Return STRICT JSON matching this top-level shape (no markdown):
         const pacingCriteria = [
           'Flat: little conflict or tension across beats.',
           'Moderate: clear setup, but slow or repetitive pacing.',
-          'Punchy: strong escalation and snappy back-and-forth.',
-          'Viral-grade: immediate hook, sharp turns, and memorable climax.',
+          'Punchy: strong escalation, trio comedy dynamics, and snappy back-and-forth.',
+          'Viral-grade: immediate @JakessWorld-style hook, escalating stupidity/irony, sharp turns, and a memorable twist or grayscale shock-collage payoff.',
         ];
         const stagingCriteria = [
-          'Static: single camera angle and minimal pose variety.',
+          'Static: single camera angle and minimal pose/expression variety.',
           'Functional: basic shot variety with standard character poses.',
-          'Cinematic: dynamic closeups, over-the-shoulder framing, and expressive poses.',
+          'Cinematic: dynamic closeups, dramatic zooms, expressive comedy poses/faces, and grayscale ending shock-collage payoff.',
         ];
 
         const result = await withTimeout(
@@ -1102,10 +1226,9 @@ Return STRICT JSON matching this top-level shape (no markdown):
             questions: {
               is_dramatic_hook: {
                 type: 'noul',
-                instructions:
-                  'Does the opening establish an immediate high-stakes hook within the first two beats?',
+                instructions: `${evaluatorSystemInstruction}\n\nQuestion: Does the opening establish an immediate high-stakes @JakessWorld-style hook within the first two beats?`,
                 criteria: {
-                  true_description: 'Opens directly in conflict, mystery, or emotional urgency.',
+                  true_description: 'Opens directly in conflict, absurd rule/dare, challenge, or instant betrayal.',
                   false_description: 'Opens with slow small talk or lacks an immediate hook.',
                 },
               },
@@ -1122,12 +1245,14 @@ Return STRICT JSON matching this top-level shape (no markdown):
               },
               pacing_rubric: {
                 type: 'score',
-                instructions: 'How strong is the 60-second dramatic pacing and twist payoff?',
+                instructions:
+                  'How strong is the @JakessWorld-style trio escalation, snappy banter pacing, and twist/grayscale ending payoff?',
                 criteria: pacingCriteria,
               },
               staging_rubric: {
                 type: 'score',
-                instructions: 'How expressive and varied are the camera shots and character poses?',
+                instructions:
+                  'How expressive and varied are the camera shots, reaction poses/expressions, and grayscale ending shock collage?',
                 criteria: stagingCriteria,
               },
             },
@@ -1196,7 +1321,8 @@ Return STRICT JSON matching this top-level shape (no markdown):
       const rawEval = await callOpenAiJson({
         apiKey: keys.openaiKey!,
         model: keys.openaiModel,
-        systemInstruction: `Evaluate this micro-drama script. Return strict JSON:
+        systemInstruction: `${evaluatorSystemInstruction}
+Return strict JSON:
 {
   "isDramaticHook": { "probability": 0..1, "confidence": 0..1 },
   "genreTone": { "choice": "comedy"|"mystery"|"romance"|"thriller"|"other", "confidence": 0..1 },
@@ -1257,6 +1383,10 @@ Return STRICT JSON matching this top-level shape (no markdown):
 
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
+      const analyzeSystemInstruction = buildSkillFirstInstruction(
+        'codirector',
+        'You are a story development analyst for MicroDrama 3D Studio. Extract structured insights and return JSON with summary, keyPoints (array of strings), and microDramaPrompt (a vivid 2-3 sentence @JakessWorld-style trio comedy prompt ready for 3D generation).',
+      );
 
       if (backend === 'openai') {
         if (!textContent) {
@@ -1268,8 +1398,7 @@ Return STRICT JSON matching this top-level shape (no markdown):
         const raw = await callOpenAiJson({
           apiKey: keys.openaiKey!,
           model: keys.openaiModel,
-          systemInstruction:
-            'Extract structured insights and return JSON: {"summary": string, "keyPoints": string[], "microDramaPrompt": string}.',
+          systemInstruction: `${analyzeSystemInstruction}\nReturn strict JSON: {"summary": string, "keyPoints": string[], "microDramaPrompt": string}.`,
           userText: `File (${fileName}):\n\n${textContent}\n\nRequest: ${question}`,
         });
         res.json({ analysis: JSON.parse(raw) });
@@ -1300,8 +1429,7 @@ Return STRICT JSON matching this top-level shape (no markdown):
         withTimeout(
           ai.interactions.create({
             model: keys.geminiModel,
-            system_instruction:
-              'You are a story development analyst for MicroDrama 3D Studio. Extract structured insights and return JSON with summary, keyPoints (array of strings), and microDramaPrompt (a vivid 2-3 sentence prompt ready for 3D generation).',
+            system_instruction: analyzeSystemInstruction,
             input: inputBlocks,
             response_format: {
               type: 'text',
@@ -1347,10 +1475,11 @@ Return STRICT JSON matching this top-level shape (no markdown):
 
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
-      const systemInstruction = `You are the Story & Camera Director inside MicroDrama 3D Studio.
-Help the user sharpen 60-second vertical 3D micro-dramas: tighten hooks, invent plot twists, refine character poses/expressions, and craft ready-to-shoot prompts.
+      const baseChatInstruction = `You are the Story & Camera Director (Co-Director) inside MicroDrama 3D Studio.
+Help the user sharpen fast-paced @JakessWorld-style vertical 3D comedy Shorts: tighten 0-2s hooks, escalate trio comedy twists, pick punchy expressions/poses (including dumb, laugh, deadpan, mindblown, cry, wink and wave, shrug, facepalm, celebrate, think), plan grayscale_shock_collage endings, and craft ready-to-shoot prompts.
 Context: Current prompt="${currentPrompt}" | Active project="${currentBlueprintTitle}".
 Keep responses concise, practical, and creative. When offering a revised story prompt, include it clearly inside quotes so the user can apply it.`;
+      const systemInstruction = buildSkillFirstInstruction('codirector', baseChatInstruction);
 
       if (backend === 'openai') {
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -1439,8 +1568,10 @@ Keep responses concise, practical, and creative. When offering a revised story p
 
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
-      const polishInstruction =
-        'Rewrite the user idea into a funny, grounded 2-sentence 60-second vertical 3D micro-drama prompt with a clear setting (classroom, hallway, bedroom, cafe, or street), 2-3 relatable characters, everyday comedy/social tension, and a clever punchline twist. Output only the rewritten prompt.';
+      const polishInstruction = buildSkillFirstInstruction(
+        'codirector',
+        'Rewrite the user idea into a funny, high-stakes 2-sentence @JakessWorld-style vertical 3D comedy Short prompt with a clear setting (classroom, hallway, bedroom, cafe, or street), the permanent trio dynamic (normal straight man, slightly dumb wingman, absolute dimwit—or the user’s exact cast), escalating absurdity, and a punchline twist ready for a grayscale shock-collage ending. Output only the rewritten prompt.',
+      );
 
       if (backend === 'openai') {
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -1456,7 +1587,7 @@ Keep responses concise, practical, and creative. When offering a revised story p
               { role: 'user', content: prompt },
             ],
           }),
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(18_000),
         });
         if (!response.ok) {
           const errText = await response.text().catch(() => '');
@@ -1478,7 +1609,7 @@ Keep responses concise, practical, and creative. When offering a revised story p
             input: prompt,
             store: false,
           }),
-          9_000,
+          18_000,
           'Prompt polish',
         );
         res.json({ prompt: (interaction.output_text || prompt).trim() });

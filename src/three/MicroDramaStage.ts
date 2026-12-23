@@ -1,10 +1,98 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { BeatSpec, EnvironmentSpec, MicroDramaBlueprint } from '../types/drama';
+import type {
+  BeatSpec,
+  CharacterSpec,
+  EndingEffectPosition,
+  EndingEffectSpec,
+  EnvironmentSpec,
+  ExpressionType,
+  MicroDramaBlueprint,
+} from '../types/drama';
 import { buildEnvironment } from './environmentBuilder';
 import { RobloxCharacterRig } from './characterRig';
 import { createContactShadowTexture } from './materials';
+
+export const STAGE_BLUEPRINT_EVENT = 'microdrama:blueprint';
+
+const stageByContainer = new WeakMap<HTMLElement, MicroDramaStage>();
+
+export function getStageForMount(el: HTMLElement | null): MicroDramaStage | null {
+  return el ? stageByContainer.get(el) ?? null : null;
+}
+
+export function resolveEndingTriggerTime(
+  beats: BeatSpec[],
+  endingEffect?: EndingEffectSpec | null,
+): number | null {
+  if (!endingEffect || endingEffect.type !== 'grayscale_shock_collage' || beats.length === 0) {
+    return null;
+  }
+  const exact = beats.find((b) => b.beatIndex === endingEffect.triggerBeatIndex);
+  if (exact) return exact.startTime;
+  const clampedIdx = Math.max(0, Math.min(beats.length - 1, Math.round(endingEffect.triggerBeatIndex)));
+  return beats[clampedIdx]?.startTime ?? null;
+}
+
+export function elasticPopScale(ageSec: number): number {
+  if (ageSec <= 0) return 0;
+  if (ageSec >= 0.42) return 1;
+  const t = ageSec / 0.42;
+  const c4 = (2 * Math.PI) / 3;
+  const val = Math.pow(2, -9 * t) * Math.sin((t * 8 - 0.75) * c4) + 1;
+  return Math.max(0, Math.min(1.28, val));
+}
+
+export interface EndingFrameMetrics {
+  contrast: number;
+  vignette: number;
+  shakeX: number;
+  shakeY: number;
+  zoom: number;
+  elapsedInEnding: number;
+}
+
+export function computeEndingFrameMetrics(
+  endingEffect: EndingEffectSpec,
+  elapsedInEnding: number,
+  viewportWidth: number,
+): EndingFrameMetrics {
+  const safeElapsed = Math.max(0, elapsedInEnding);
+  const contrast = THREE.MathUtils.clamp(endingEffect.contrast ?? 1.38, 0.8, 2.2);
+  const vignette = THREE.MathUtils.clamp(endingEffect.vignette ?? 0.65, 0.0, 1.0);
+  const shakePx = THREE.MathUtils.clamp(endingEffect.shakePx ?? 12, 0, 32);
+  const scaleFactor = Math.max(0.35, viewportWidth / 720);
+  const shakeDecay = safeElapsed < 0.24 ? Math.pow(1 - safeElapsed / 0.24, 2) : 0;
+  return {
+    contrast,
+    vignette,
+    shakeX: Math.sin(safeElapsed * 115) * shakePx * scaleFactor * shakeDecay,
+    shakeY: Math.cos(safeElapsed * 143) * shakePx * scaleFactor * shakeDecay,
+    zoom: 1 + Math.min(0.085, safeElapsed * 0.028),
+    elapsedInEnding: safeElapsed,
+  };
+}
+
+export function getReactionCardAnchor(
+  position: EndingEffectPosition,
+  isPortrait: boolean,
+): { x: number; y: number } {
+  switch (position) {
+    case 'top_left':
+      return { x: isPortrait ? 0.21 : 0.14, y: 0.21 };
+    case 'top_right':
+      return { x: isPortrait ? 0.79 : 0.86, y: 0.21 };
+    case 'mid_left':
+      return { x: isPortrait ? 0.19 : 0.13, y: 0.43 };
+    case 'mid_right':
+      return { x: isPortrait ? 0.81 : 0.87, y: 0.43 };
+    case 'bottom_left':
+      return { x: isPortrait ? 0.22 : 0.15, y: 0.64 };
+    case 'bottom_right':
+      return { x: isPortrait ? 0.78 : 0.85, y: 0.64 };
+  }
+}
 
 const _camStart = new THREE.Vector3();
 const _camEnd = new THREE.Vector3();
@@ -67,6 +155,7 @@ export class MicroDramaStage {
   private npcs: BackgroundNpcAgent[] = [];
   private occluderMeshes: THREE.Object3D[] = [];
   private blueprint: MicroDramaBlueprint | null = null;
+  private cutoutCache = new Map<string, HTMLCanvasElement>();
 
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -88,6 +177,7 @@ export class MicroDramaStage {
     this.container = container;
     this.frameInputProvider = frameInputProvider;
     this.isSoftwareGl = detectSoftwareWebGL();
+    stageByContainer.set(container, this);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -170,6 +260,24 @@ export class MicroDramaStage {
 
   public getCanvas(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  public getBlueprint(): MicroDramaBlueprint | null {
+    return this.blueprint;
+  }
+
+  public getCharacters(): CharacterSpec[] {
+    return this.blueprint?.characters ?? [];
+  }
+
+  public getEndingEffect(): EndingEffectSpec | undefined {
+    return this.blueprint?.endingEffect;
+  }
+
+  public getCharacterDisplayName(characterId: string): string {
+    const match = this.blueprint?.characters.find((c) => c.id === characterId);
+    if (match?.name) return match.name;
+    return characterId.replace(/^char_/, '').replace(/_/g, ' ');
   }
 
   public getOccluderMeshes(): THREE.Object3D[] {
@@ -278,7 +386,138 @@ export class MicroDramaStage {
       this.renderer.compile(this.scene, this.camera);
     }
     this.applyTimelineFrame(this.frameInputProvider(), 0.016);
+    this.container.dispatchEvent(
+      new CustomEvent(STAGE_BLUEPRINT_EVENT, { detail: this.blueprint }),
+    );
     this.requestRender();
+  }
+
+  /**
+   * Renders and caches a crisp square headshot of the given character in a specific expression
+   * using isolated bright 3-point studio lighting without disrupting the live stage scene.
+   */
+  public captureCharacterCutout(
+    characterId: string,
+    expression: ExpressionType,
+    size = 320,
+  ): HTMLCanvasElement | null {
+    if (this.disposed) return null;
+    const rig = this.rigs.get(characterId);
+    if (!rig) return null;
+
+    const clampedSize = Math.max(64, Math.min(512, Math.round(size)));
+    const cacheKey = `${characterId}::${expression}::${clampedSize}`;
+    const cached = this.cutoutCache.get(cacheKey);
+    if (cached) return cached;
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = clampedSize;
+    outCanvas.height = clampedSize;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return null;
+
+    // Save rig & renderer state atomically
+    const prevParent = rig.root.parent;
+    const prevRootPos = rig.root.position.clone();
+    const prevRootQuat = rig.root.quaternion.clone();
+    const prevRootScale = rig.root.scale.clone();
+    const prevPelvisPos = rig.pelvis.position.clone();
+    const prevPelvisQuat = rig.pelvis.quaternion.clone();
+    const prevTorsoQuat = rig.torso.quaternion.clone();
+    const prevHeadQuat = rig.head.quaternion.clone();
+    const prevLShRot = rig.leftShoulder.rotation.clone();
+    const prevRShRot = rig.rightShoulder.rotation.clone();
+    const prevLElRot = rig.leftElbow.rotation.clone();
+    const prevRElRot = rig.rightElbow.rotation.clone();
+    const prevRingVis = rig.selectionRing.visible;
+    const prevPhoneVis = rig.phoneProp.visible;
+    const prevFaceState = rig.faceController.getState();
+
+    const prevSize = this.renderer.getSize(new THREE.Vector2());
+    const prevPixelRatio = this.renderer.getPixelRatio();
+    const prevShadowAutoUpdate = this.renderer.shadowMap.autoUpdate;
+    const prevRenderTarget = this.renderer.getRenderTarget();
+
+    const portraitScene = new THREE.Scene();
+    portraitScene.environment = this.envTex;
+    const bgTint = new THREE.Color(rig.spec.shirtColor).lerp(
+      new THREE.Color('#f1f5f9'),
+      0.62,
+    );
+    portraitScene.background = bgTint;
+
+    const portraitHemi = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.35);
+    const portraitKey = new THREE.DirectionalLight(0xfffaf0, 1.95);
+    portraitKey.position.set(2.2, 3.0, 3.6);
+    const portraitRim = new THREE.DirectionalLight(0xbae6fd, 0.95);
+    portraitRim.position.set(-2.5, 2.2, 1.2);
+    portraitScene.add(portraitHemi, portraitKey, portraitRim);
+
+    const portraitCam = new THREE.PerspectiveCamera(36, 1, 0.1, 20);
+    portraitCam.position.set(0.14, 1.82, 1.85);
+    portraitCam.lookAt(0, 1.74, 0);
+
+    try {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.setRenderTarget(null);
+
+      portraitScene.add(rig.root);
+      rig.root.position.set(0, 0, 0);
+      rig.root.quaternion.identity();
+      rig.root.scale.set(1, 1, 1);
+      rig.pelvis.position.set(0, 0.72, 0);
+      rig.pelvis.quaternion.identity();
+      rig.torso.quaternion.identity();
+      rig.head.rotation.set(-0.02, 0.08, 0);
+      rig.leftShoulder.rotation.set(0.06, 0, 0.12);
+      rig.leftElbow.rotation.set(-0.18, 0, 0);
+      rig.rightShoulder.rotation.set(0.06, 0, -0.12);
+      rig.rightElbow.rotation.set(-0.18, 0, 0);
+      rig.selectionRing.visible = false;
+      rig.phoneProp.visible = false;
+      rig.faceController.redraw(expression, false, false);
+      rig.root.updateMatrixWorld(true);
+
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(clampedSize, clampedSize, false);
+      this.renderer.render(portraitScene, portraitCam);
+      outCtx.drawImage(this.renderer.domElement, 0, 0, clampedSize, clampedSize);
+
+      this.cutoutCache.set(cacheKey, outCanvas);
+      return outCanvas;
+    } catch {
+      return null;
+    } finally {
+      portraitScene.remove(rig.root);
+      if (prevParent) {
+        prevParent.add(rig.root);
+      }
+      rig.root.position.copy(prevRootPos);
+      rig.root.quaternion.copy(prevRootQuat);
+      rig.root.scale.copy(prevRootScale);
+      rig.pelvis.position.copy(prevPelvisPos);
+      rig.pelvis.quaternion.copy(prevPelvisQuat);
+      rig.torso.quaternion.copy(prevTorsoQuat);
+      rig.head.quaternion.copy(prevHeadQuat);
+      rig.leftShoulder.rotation.copy(prevLShRot);
+      rig.rightShoulder.rotation.copy(prevRShRot);
+      rig.leftElbow.rotation.copy(prevLElRot);
+      rig.rightElbow.rotation.copy(prevRElRot);
+      rig.selectionRing.visible = prevRingVis;
+      rig.phoneProp.visible = prevPhoneVis;
+      rig.faceController.redraw(
+        prevFaceState.expression,
+        prevFaceState.mouthOpen,
+        prevFaceState.isBlinking,
+      );
+
+      this.renderer.setRenderTarget(prevRenderTarget);
+      this.renderer.setPixelRatio(prevPixelRatio);
+      this.renderer.setSize(prevSize.x, prevSize.y, false);
+      this.renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+      this.sceneRoot.updateMatrixWorld(true);
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private spawnBackgroundPeople(roomType: EnvironmentSpec['roomType']): void {
@@ -367,6 +606,9 @@ export class MicroDramaStage {
     }
     this.sceneRoot.updateMatrixWorld(true);
     this.applyTimelineFrame(this.frameInputProvider(), 0.016);
+    this.container.dispatchEvent(
+      new CustomEvent(STAGE_BLUEPRINT_EVENT, { detail: this.blueprint }),
+    );
     this.requestRender();
   }
 
@@ -650,6 +892,7 @@ export class MicroDramaStage {
     }
     this.npcs = [];
     this.occluderMeshes = [];
+    this.cutoutCache.clear();
 
     this.sceneRoot.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -675,6 +918,7 @@ export class MicroDramaStage {
 
   public dispose(): void {
     this.disposed = true;
+    stageByContainer.delete(this.container);
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.resizeObserver.disconnect();

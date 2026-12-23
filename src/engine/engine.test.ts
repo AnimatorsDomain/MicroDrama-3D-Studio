@@ -270,3 +270,281 @@ test('runStage4QaPass pushes closeup camera back out of character faces (>= 2.35
   assert.ok(fixes.some((f) => f.category === 'camera_los'));
 });
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  ALL_ENDING_POSITIONS,
+  ALL_EXPRESSIONS,
+  ALL_POSES,
+} from '../types/drama';
+import {
+  listSkillSummaries,
+  loadSkillsForTarget,
+  stripFrontmatter,
+} from './skillsLoader';
+
+test('validateAndNormalizeBlueprint whitelists all 12 expressions and 11 poses', () => {
+  assert.equal(ALL_EXPRESSIONS.length, 12);
+  assert.equal(ALL_POSES.length, 11);
+  assert.equal(ALL_ENDING_POSITIONS.length, 6);
+
+  const beats = ALL_EXPRESSIONS.map((expression, i) => ({
+    speakerId: i % 2 === 0 ? 'leo' : 'kevin',
+    transcript: `Line number ${i + 1} with punchy delivery.`,
+    expression,
+    pose: ALL_POSES[i % ALL_POSES.length],
+  }));
+
+  const normalized = validateAndNormalizeBlueprint({
+    title: 'Enum Coverage',
+    characters: [
+      { id: 'leo', name: 'Leo', position: { x: -1.4, y: 0, z: 0 } },
+      { id: 'kevin', name: 'Kevin', position: { x: 1.4, y: 0, z: 0 } },
+    ],
+    beats,
+  });
+
+  assert.equal(normalized.beats.length, 12);
+  for (let i = 0; i < ALL_EXPRESSIONS.length; i++) {
+    assert.equal(normalized.beats[i].expression, ALL_EXPRESSIONS[i]);
+    assert.equal(normalized.beats[i].pose, ALL_POSES[i % ALL_POSES.length]);
+  }
+
+  // Unknown expression/pose still normalize safely to defaults
+  const fallback = validateAndNormalizeBlueprint({
+    characters: [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+    ],
+    beats: [
+      { speakerId: 'a', transcript: 'Test fallback.', expression: 'bogus_face', pose: 'backflip' },
+    ],
+  });
+  assert.equal(fallback.beats[0].expression, 'neutral');
+  assert.equal(fallback.beats[0].pose, 'idle');
+  assert.equal(fallback.endingEffect, undefined);
+});
+
+test('validateAndNormalizeBlueprint and runStage4QaPass normalize and clamp endingEffect cleanly', () => {
+  const bp = validateAndNormalizeBlueprint({
+    characters: [
+      { id: 'leo', name: 'Leo', position: { x: 0, y: 0, z: -0.35 } },
+      { id: 'max', name: 'Max', position: { x: 1.45, y: 0, z: 0.1 } },
+      { id: 'kevin', name: 'Kevin', position: { x: -1.45, y: 0, z: 0.1 } },
+    ],
+    beats: [
+      { speakerId: 'leo', transcript: 'Do not touch the door.', expression: 'deadpan', pose: 'facepalm' },
+      { speakerId: 'kevin', transcript: 'Oops I touched it!', expression: 'laugh', pose: 'celebrate' },
+    ],
+    endingEffect: {
+      type: 'grayscale_shock_collage',
+      triggerBeatIndex: 99,
+      contrast: 9.5,
+      vignette: -0.5,
+      shakePx: 120,
+      reactionCards: [
+        {
+          characterId: 'leo',
+          expression: 'cry',
+          position: 'top_left',
+          scale: 3.5,
+          tiltDeg: -80,
+          appearOffsetSec: -1,
+        },
+        {
+          characterId: 'ghost_not_in_cast',
+          expression: 'mindblown',
+          position: 'top_right',
+          scale: 1,
+          tiltDeg: 8,
+          appearOffsetSec: 0.2,
+        },
+        {
+          characterId: 'max',
+          expression: 'mindblown',
+          position: 'invalid_slot',
+          scale: 1,
+          tiltDeg: 8,
+          appearOffsetSec: 0.2,
+        },
+        {
+          characterId: 'kevin',
+          expression: 'invalid_expr',
+          position: 'mid_right',
+          scale: 0.1,
+          tiltDeg: 99,
+          appearOffsetSec: 99,
+        },
+      ],
+    },
+  });
+
+  assert.ok(bp.endingEffect);
+  assert.equal(bp.endingEffect.type, 'grayscale_shock_collage');
+  assert.equal(bp.endingEffect.triggerBeatIndex, 1);
+  assert.equal(bp.endingEffect.contrast, 2.2);
+  assert.equal(bp.endingEffect.vignette, 0);
+  assert.equal(bp.endingEffect.shakePx, 32);
+  assert.equal(bp.endingEffect.reactionCards.length, 2);
+  assert.deepEqual(bp.endingEffect.reactionCards[0], {
+    characterId: 'leo',
+    expression: 'cry',
+    position: 'top_left',
+    scale: 1.8,
+    tiltDeg: -35,
+    appearOffsetSec: 0,
+  });
+  assert.deepEqual(bp.endingEffect.reactionCards[1], {
+    characterId: 'kevin',
+    expression: 'shocked',
+    position: 'mid_right',
+    scale: 0.4,
+    tiltDeg: 35,
+    appearOffsetSec: 5,
+  });
+
+  // QA pass also re-clamps tampered endingEffect / invalid beat expression & pose
+  bp.beats[0].expression = 'bad' as never;
+  bp.beats[0].pose = 'bad' as never;
+  bp.endingEffect.triggerBeatIndex = -5;
+  const { blueprint: healed } = runStage4QaPass(bp, []);
+  assert.equal(healed.beats[0].expression, 'neutral');
+  assert.equal(healed.beats[0].pose, 'idle');
+  assert.equal(healed.endingEffect?.triggerBeatIndex, 0);
+});
+
+test('createDemoBlueprint builds Leo/Max/Kevin trio using all new expressions, poses, and endingEffect', () => {
+  const demo = createDemoBlueprint();
+  assert.deepEqual(
+    demo.characters.map((c) => c.id),
+    ['leo', 'max', 'kevin'],
+  );
+  assert.ok(demo.beats.length >= 11 && demo.beats.length <= 12);
+
+  const usedExpr = new Set(demo.beats.map((b) => b.expression));
+  const usedPoses = new Set(demo.beats.map((b) => b.pose));
+  for (const e of ['dumb', 'laugh', 'deadpan', 'mindblown', 'cry', 'wink'] as const) {
+    assert.ok(usedExpr.has(e), `Expected demo blueprint to use expression "${e}"`);
+  }
+  for (const p of ['wave', 'shrug', 'facepalm', 'celebrate', 'think'] as const) {
+    assert.ok(usedPoses.has(p), `Expected demo blueprint to use pose "${p}"`);
+  }
+
+  assert.ok(demo.endingEffect);
+  assert.equal(demo.endingEffect.type, 'grayscale_shock_collage');
+  assert.equal(demo.endingEffect.triggerBeatIndex, demo.beats.length - 1);
+  assert.equal(demo.endingEffect.reactionCards.length, 3);
+
+  // Confirm round-trip through validator preserves everything cleanly
+  const roundTripped = validateAndNormalizeBlueprint(demo);
+  assert.equal(roundTripped.endingEffect?.reactionCards.length, 3);
+});
+
+test('skillsLoader strips frontmatter, sorts by priority, filters targets, and falls back gracefully', () => {
+  assert.equal(
+    stripFrontmatter('---\nname: demo\ndescription: test\n---\n\n# Rule\nKeep it snappy.'),
+    '# Rule\nKeep it snappy.',
+  );
+
+  // Missing directory must gracefully return empty list / empty string
+  const missingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-missing-'));
+  try {
+    assert.deepEqual(listSkillSummaries(missingRoot), []);
+    assert.equal(loadSkillsForTarget('blueprint', missingRoot), '');
+  } finally {
+    fs.rmSync(missingRoot, { recursive: true, force: true });
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-loader-'));
+  try {
+    const skillsDir = path.join(tmpRoot, 'skills');
+    fs.mkdirSync(path.join(skillsDir, 'alpha'), { recursive: true });
+    fs.mkdirSync(path.join(skillsDir, 'beta'), { recursive: true });
+    fs.mkdirSync(path.join(skillsDir, 'gamma'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(skillsDir, 'alpha', 'SKILL.md'),
+      '---\nid: alpha\n---\nAlpha body rule.',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(skillsDir, 'beta', 'SKILL.md'),
+      'Beta shared rule.',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(skillsDir, 'gamma', 'SKILL.md'),
+      'Gamma evaluator rule.',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(skillsDir, 'index.json'),
+      JSON.stringify({
+        skills: [
+          {
+            id: 'beta',
+            title: 'Beta',
+            path: 'skills/beta/SKILL.md',
+            target: 'all',
+            priority: 20,
+            summary: 'Shared',
+          },
+          {
+            id: 'alpha',
+            title: 'Alpha',
+            path: 'alpha/SKILL.md',
+            target: 'blueprint',
+            priority: 10,
+            summary: 'Blueprint only',
+          },
+          {
+            id: 'gamma',
+            title: 'Gamma',
+            path: 'skills/gamma/SKILL.md',
+            target: ['evaluator', 'codirector'],
+            priority: 5,
+            summary: 'Eval + chat',
+          },
+          {
+            id: 'escape',
+            title: 'Escape',
+            path: '../../etc/passwd',
+            target: 'all',
+            priority: 1,
+            summary: 'Should be blocked',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const summaries = listSkillSummaries(tmpRoot);
+    assert.deepEqual(
+      summaries.map((s) => s.id),
+      ['escape', 'gamma', 'alpha', 'beta'],
+    );
+    assert.equal(summaries[0].loaded, false);
+    assert.equal(summaries[1].loaded, true);
+
+    const bpText = loadSkillsForTarget('blueprint', tmpRoot);
+    assert.ok(bpText.indexOf('## Alpha') >= 0);
+    assert.ok(bpText.indexOf('## Beta') > bpText.indexOf('## Alpha'));
+    assert.equal(bpText.includes('Gamma'), false);
+    assert.equal(bpText.includes('id: alpha'), false);
+    assert.equal(bpText.includes('root:x:'), false);
+
+    const evalText = loadSkillsForTarget('evaluator', tmpRoot);
+    assert.ok(evalText.indexOf('## Gamma') >= 0);
+    assert.ok(evalText.indexOf('## Beta') > evalText.indexOf('## Gamma'));
+    assert.equal(evalText.includes('Alpha'), false);
+
+    const chatText = loadSkillsForTarget('codirector', tmpRoot);
+    assert.ok(chatText.includes('Gamma evaluator rule.'));
+    assert.ok(chatText.includes('Beta shared rule.'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+

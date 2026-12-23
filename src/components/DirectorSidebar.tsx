@@ -21,17 +21,21 @@ import {
   Wand2,
   XCircle,
 } from 'lucide-react';
-import type {
-  BeatSpec,
-  ByokConfig,
-  ByokVerifyResult,
-  CharacterSpec,
-  ChatTurn,
-  MicroDramaBlueprint,
-  PipelineStageState,
-  QaFixLog,
-  ScriptEvaluationResult,
-  ServerKeyAvailability,
+import {
+  ALL_EXPRESSIONS,
+  ALL_POSES,
+  type BeatSpec,
+  type ByokConfig,
+  type ByokVerifyResult,
+  type CharacterSpec,
+  type ChatTurn,
+  type ExpressionType,
+  type MicroDramaBlueprint,
+  type PipelineStageState,
+  type PoseType,
+  type QaFixLog,
+  type ScriptEvaluationResult,
+  type ServerKeyAvailability,
 } from '../types/drama';
 import type { DriveFileItem } from '../services/auth';
 import { resolveActiveProviderSummary } from '../services/byokStore';
@@ -78,6 +82,10 @@ interface DirectorSidebarProps {
     which: 'startOffset' | 'endOffset',
     axis: 'x' | 'y' | 'z',
     value: number,
+  ) => void;
+  onUpdateBeatPerformance?: (
+    beatIndex: number,
+    patch: { expression?: ExpressionType; pose?: PoseType },
   ) => void;
   qaFixes: QaFixLog[];
   onRunQaPass: () => void;
@@ -155,6 +163,7 @@ export function DirectorSidebar(props: DirectorSidebarProps) {
     activeBeatIndex,
     onSelectBeatIndex,
     onUpdateBeatCameraOffset,
+    onUpdateBeatPerformance,
     qaFixes,
     onRunQaPass,
     evaluation,
@@ -663,6 +672,49 @@ export function DirectorSidebar(props: DirectorSidebarProps) {
 
               {inspectedBeat && (
                 <div className="space-y-3 p-3 rounded-lg bg-zinc-900/60 border border-zinc-800">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-zinc-500">Expression</span>
+                      <select
+                        aria-label="Inspect beat expression"
+                        value={inspectedBeat.expression}
+                        disabled={!onUpdateBeatPerformance}
+                        onChange={(e) =>
+                          onUpdateBeatPerformance?.(activeBeatIndex, {
+                            expression: e.target.value as ExpressionType,
+                          })
+                        }
+                        className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-xs text-zinc-100 disabled:opacity-75"
+                      >
+                        {ALL_EXPRESSIONS.map((expr) => (
+                          <option key={expr} value={expr}>
+                            {expr}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-zinc-500">Pose</span>
+                      <select
+                        aria-label="Inspect beat pose"
+                        value={inspectedBeat.pose}
+                        disabled={!onUpdateBeatPerformance}
+                        onChange={(e) =>
+                          onUpdateBeatPerformance?.(activeBeatIndex, {
+                            pose: e.target.value as PoseType,
+                          })
+                        }
+                        className="w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-xs text-zinc-100 disabled:opacity-75"
+                      >
+                        {ALL_POSES.map((pose) => (
+                          <option key={pose} value={pose}>
+                            {pose}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
                   {(['startOffset', 'endOffset'] as const).map((which) => (
                     <div key={which} className="space-y-2">
                       <div className="text-xs font-medium text-zinc-300">
@@ -693,6 +745,14 @@ export function DirectorSidebar(props: DirectorSidebarProps) {
                       </div>
                     </div>
                   ))}
+
+                  {blueprint.endingEffect && (
+                    <div className="pt-2 border-t border-zinc-800/80 text-[11px] text-zinc-400">
+                      Ending FX: <span className="text-amber-400">{blueprint.endingEffect.type}</span> on Beat{' '}
+                      {blueprint.endingEffect.triggerBeatIndex + 1} ({blueprint.endingEffect.reactionCards.length}{' '}
+                      cards)
+                    </div>
+                  )}
                 </div>
               )}
             </section>

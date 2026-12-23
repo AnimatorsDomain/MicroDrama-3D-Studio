@@ -787,6 +787,7 @@ export class RobloxCharacterRig {
     const slerpAlpha = 1 - Math.exp(-7 * Math.max(dt, 0.016));
     let targetHeadYaw = 0;
     let targetHeadPitch = 0;
+    let targetHeadRoll = 0;
     let targetTorsoYaw = 0;
 
     if (lookAtWorldPos) {
@@ -803,25 +804,95 @@ export class RobloxCharacterRig {
     }
 
     let torsoPitch = 0;
+    let pelvisBounceY = 0;
     let lArmX = 0.06;
     let lArmZ = 0.1;
     let lElbowX = -0.18;
+    let lElbowZ = 0;
     let rArmX = 0.06;
     let rArmZ = -0.1;
     let rElbowX = -0.18;
+    let rElbowZ = 0;
     let lLegX = 0;
     let rLegX = 0;
     let lKneeX = 0.04;
     let rKneeX = 0.04;
 
     if (pose === 'hands_on_head') {
-      lArmX = -2.05;
-      lArmZ = -0.38;
-      lElbowX = -0.78;
-      rArmX = -2.05;
-      rArmZ = 0.38;
-      rElbowX = -0.78;
+      // Arms raised wide to frame ears/hair cleanly at x≈±0.43, y≈1.15 without blocking eyes/tears
+      lArmX = -2.85;
+      lArmZ = 0.28;
+      lElbowX = -0.25;
+      lElbowZ = -0.6;
+      rArmX = -2.85;
+      rArmZ = -0.28;
+      rElbowX = -0.25;
+      rElbowZ = 0.6;
       torsoPitch = -0.06;
+    } else if (pose === 'wave') {
+      // Right arm raised high & waving smoothly outward away from face
+      const waveOsc = Math.sin(elapsed * 8.5);
+      rArmX = -2.55;
+      rArmZ = -0.42;
+      rElbowX = -0.1;
+      rElbowZ = -0.17 + waveOsc * 0.25;
+      lArmX = 0.08;
+      lArmZ = 0.16;
+      lElbowX = -0.24;
+      targetHeadRoll = -0.08;
+    } else if (pose === 'shrug') {
+      // Both arms flared outward with cheeky head tilt and subtle lift
+      const lift = Math.abs(Math.sin(elapsed * 3.0)) * 0.025;
+      lArmX = -0.5;
+      lArmZ = 0.55;
+      lElbowX = -1.15;
+      lElbowZ = 0.35;
+      rArmX = -0.5;
+      rArmZ = -0.55;
+      rElbowX = -1.15;
+      rElbowZ = -0.35;
+      torsoPitch = -0.04;
+      targetHeadRoll = 0.14;
+      pelvisBounceY = lift;
+    } else if (pose === 'facepalm') {
+      // Right hand raised cleanly in front of brow/forehead (z≈0.38) with slight head bow to avoid clipping
+      rArmX = -2.32;
+      rArmZ = 0.26;
+      rElbowX = -0.05;
+      rElbowZ = 0.42;
+      lArmX = 0.12;
+      lArmZ = 0.14;
+      lElbowX = -0.28;
+      torsoPitch = 0.12;
+      targetHeadPitch += 0.18;
+      targetHeadRoll = 0.08;
+    } else if (pose === 'celebrate') {
+      // Both arms flung high & wide outward with happy bounce
+      const bounce = Math.abs(Math.sin(elapsed * 7.2));
+      lArmX = -2.75 + bounce * 0.12;
+      lArmZ = 0.42 + bounce * 0.1;
+      lElbowX = -0.05;
+      lElbowZ = 0.06;
+      rArmX = -2.75 + bounce * 0.12;
+      rArmZ = -0.42 - bounce * 0.1;
+      rElbowX = -0.05;
+      rElbowZ = -0.06;
+      torsoPitch = -0.08;
+      pelvisBounceY = bounce * 0.09;
+      lKneeX = 0.04 + (1 - bounce) * 0.1;
+      rKneeX = 0.04 + (1 - bounce) * 0.1;
+    } else if (pose === 'think') {
+      // Right hand raised near chin, left arm tucked across waist, thoughtful head tilt
+      rArmX = -1.4;
+      rArmZ = 0.25;
+      rElbowX = -1.12;
+      rElbowZ = 0.85;
+      lArmX = -0.35;
+      lArmZ = 0.22;
+      lElbowX = -0.95;
+      lElbowZ = -0.35;
+      targetHeadPitch += -0.05;
+      targetHeadRoll = -0.15;
     } else if (pose === 'pointing') {
       rArmX = -1.25 + (isSpeaking ? Math.sin(elapsed * 6.5) * 0.08 : 0);
       rArmZ = -0.06;
@@ -865,13 +936,14 @@ export class RobloxCharacterRig {
       rArmZ = -0.2;
     }
 
+    this.pelvis.position.y = this.baseTorsoY + breath + pelvisBounceY;
     this.phoneProp.visible = pose === 'holding_phone';
 
     _euler.set(torsoPitch, targetTorsoYaw, 0, 'YXZ');
     _desiredTorsoQuat.setFromEuler(_euler);
     this.torso.quaternion.slerp(_desiredTorsoQuat, slerpAlpha);
 
-    _euler.set(targetHeadPitch, targetHeadYaw, 0, 'YXZ');
+    _euler.set(targetHeadPitch, targetHeadYaw, targetHeadRoll, 'YXZ');
     _desiredHeadQuat.setFromEuler(_euler);
     this.head.quaternion.slerp(_desiredHeadQuat, slerpAlpha);
 
@@ -879,9 +951,11 @@ export class RobloxCharacterRig {
     this.leftShoulder.rotation.x = THREE.MathUtils.lerp(this.leftShoulder.rotation.x, lArmX, limbAlpha);
     this.leftShoulder.rotation.z = THREE.MathUtils.lerp(this.leftShoulder.rotation.z, lArmZ, limbAlpha);
     this.leftElbow.rotation.x = THREE.MathUtils.lerp(this.leftElbow.rotation.x, lElbowX, limbAlpha);
+    this.leftElbow.rotation.z = THREE.MathUtils.lerp(this.leftElbow.rotation.z, lElbowZ, limbAlpha);
     this.rightShoulder.rotation.x = THREE.MathUtils.lerp(this.rightShoulder.rotation.x, rArmX, limbAlpha);
     this.rightShoulder.rotation.z = THREE.MathUtils.lerp(this.rightShoulder.rotation.z, rArmZ, limbAlpha);
     this.rightElbow.rotation.x = THREE.MathUtils.lerp(this.rightElbow.rotation.x, rElbowX, limbAlpha);
+    this.rightElbow.rotation.z = THREE.MathUtils.lerp(this.rightElbow.rotation.z, rElbowZ, limbAlpha);
     this.leftHip.rotation.x = THREE.MathUtils.lerp(this.leftHip.rotation.x, lLegX, limbAlpha);
     this.rightHip.rotation.x = THREE.MathUtils.lerp(this.rightHip.rotation.x, rLegX, limbAlpha);
     this.leftKnee.rotation.x = THREE.MathUtils.lerp(this.leftKnee.rotation.x, lKneeX, limbAlpha);
@@ -918,8 +992,8 @@ export class RobloxCharacterRig {
       this.rightKnee.rotation.x = Math.max(0, stride) * 0.45;
       this.leftShoulder.rotation.x = -stride * 0.4;
       this.rightShoulder.rotation.x = stride * 0.4;
-      this.leftElbow.rotation.x = -0.35;
-      this.rightElbow.rotation.x = -0.35;
+      this.leftElbow.rotation.set(-0.35, 0, 0);
+      this.rightElbow.rotation.set(-0.35, 0, 0);
       this.phoneProp.visible = false;
       this.head.rotation.set(0, Math.sin(elapsed * 0.9 + phaseOffset) * 0.12, 0);
     } else if (mode === 'phone') {

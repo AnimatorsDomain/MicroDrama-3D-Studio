@@ -20,7 +20,28 @@ export type ExpressionType =
   | 'angry'
   | 'smug'
   | 'sad'
-  | 'sweating';
+  | 'sweating'
+  | 'dumb'
+  | 'laugh'
+  | 'deadpan'
+  | 'mindblown'
+  | 'cry'
+  | 'wink';
+
+export const ALL_EXPRESSIONS: readonly ExpressionType[] = [
+  'neutral',
+  'shocked',
+  'angry',
+  'smug',
+  'sad',
+  'sweating',
+  'dumb',
+  'laugh',
+  'deadpan',
+  'mindblown',
+  'cry',
+  'wink',
+];
 
 export type PoseType =
   | 'idle'
@@ -28,7 +49,43 @@ export type PoseType =
   | 'pointing'
   | 'holding_phone'
   | 'crossed_arms'
-  | 'slumped';
+  | 'slumped'
+  | 'wave'
+  | 'shrug'
+  | 'facepalm'
+  | 'celebrate'
+  | 'think';
+
+export const ALL_POSES: readonly PoseType[] = [
+  'idle',
+  'hands_on_head',
+  'pointing',
+  'holding_phone',
+  'crossed_arms',
+  'slumped',
+  'wave',
+  'shrug',
+  'facepalm',
+  'celebrate',
+  'think',
+];
+
+export type EndingEffectPosition =
+  | 'top_left'
+  | 'top_right'
+  | 'bottom_left'
+  | 'bottom_right'
+  | 'mid_left'
+  | 'mid_right';
+
+export const ALL_ENDING_POSITIONS: readonly EndingEffectPosition[] = [
+  'top_left',
+  'top_right',
+  'bottom_left',
+  'bottom_right',
+  'mid_left',
+  'mid_right',
+];
 
 export type ShotType =
   | 'wide'
@@ -107,12 +164,31 @@ export interface BeatSpec {
   isFallbackAudio?: boolean;
 }
 
+export interface EndingEffectCardSpec {
+  characterId: string;
+  expression: ExpressionType;
+  position: EndingEffectPosition;
+  scale: number;
+  tiltDeg: number;
+  appearOffsetSec: number;
+}
+
+export interface EndingEffectSpec {
+  type: 'grayscale_shock_collage';
+  triggerBeatIndex: number;
+  contrast?: number;
+  vignette?: number;
+  shakePx?: number;
+  reactionCards: EndingEffectCardSpec[];
+}
+
 export interface MicroDramaBlueprint {
   title: string;
   logline: string;
   environment: EnvironmentSpec;
   characters: CharacterSpec[];
   beats: BeatSpec[];
+  endingEffect?: EndingEffectSpec;
 }
 
 export type StageStatus = 'pending' | 'running' | 'done' | 'error';
