@@ -1,0 +1,529 @@
+{
+  "title": "Don't Open The Answer Key",
+  "hookBanner": "NO CHEATING ALLOWED",
+  "logline": "Max sneaks last year's answer key into homeroom so the trio passes\u2014until Kevin signs all three names and broadcasts the heist over the intercom.",
+  "environment": {
+    "roomType": "classroom",
+    "wallColor": "#e2e8f0",
+    "floorColor": "#64748b",
+    "lightingMood": "bright_day",
+    "props": [
+      {
+        "id": "teacher_desk",
+        "type": "desk",
+        "position": {
+          "x": -2.8,
+          "y": 0,
+          "z": -3.4
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.4,
+          "height": 0.78,
+          "depth": 0.8
+        }
+      },
+      {
+        "id": "teacher_chair",
+        "type": "chair",
+        "position": {
+          "x": -1.8,
+          "y": 0,
+          "z": -3.55
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 0.55,
+          "height": 0.9,
+          "depth": 0.55
+        }
+      },
+      {
+        "id": "class_door",
+        "type": "door",
+        "position": {
+          "x": 0.0,
+          "y": 0,
+          "z": -3.7
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.1,
+          "height": 2.3,
+          "depth": 0.2
+        }
+      },
+      {
+        "id": "student_desk_r",
+        "type": "desk",
+        "position": {
+          "x": 2.75,
+          "y": 0,
+          "z": -3.4
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.4,
+          "height": 0.78,
+          "depth": 0.8
+        }
+      },
+      {
+        "id": "class_plant",
+        "type": "plant",
+        "position": {
+          "x": 3.55,
+          "y": 0,
+          "z": -2.2
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 0.55,
+          "height": 1.25,
+          "depth": 0.55
+        }
+      },
+      {
+        "id": "side_locker",
+        "type": "locker",
+        "position": {
+          "x": -3.6,
+          "y": 0,
+          "z": -2.0
+        },
+        "rotationY": 1.57,
+        "dimensions": {
+          "width": 0.65,
+          "height": 2.0,
+          "depth": 0.55
+        }
+      }
+    ]
+  },
+  "characters": [
+    {
+      "id": "leo",
+      "name": "Leo",
+      "voiceName": "Fenrir",
+      "skinColor": "#f1c27d",
+      "shirtColor": "#10b981",
+      "pantsColor": "#1e293b",
+      "hairColor": "#5c3a21",
+      "hairStyle": "blocky_short",
+      "position": {
+        "x": 0.0,
+        "y": 0,
+        "z": 0.0
+      },
+      "rotationY": 0.05
+    },
+    {
+      "id": "max",
+      "name": "Max",
+      "voiceName": "Charon",
+      "skinColor": "#f5cba7",
+      "shirtColor": "#2563eb",
+      "pantsColor": "#334155",
+      "hairColor": "#18181b",
+      "hairStyle": "blocky_short",
+      "position": {
+        "x": 1.65,
+        "y": 0,
+        "z": 0.25
+      },
+      "rotationY": -0.42
+    },
+    {
+      "id": "kevin",
+      "name": "Kevin",
+      "voiceName": "Puck",
+      "skinColor": "#e0ac69",
+      "shirtColor": "#f97316",
+      "pantsColor": "#1d4ed8",
+      "hairColor": "#facc15",
+      "hairStyle": "spiky",
+      "position": {
+        "x": -1.65,
+        "y": 0,
+        "z": 0.25
+      },
+      "rotationY": 0.42
+    }
+  ],
+  "beats": [
+    {
+      "beatIndex": 0,
+      "speakerId": "leo",
+      "transcript": "One hundred percent on today's quiz, or we spend all summer inside.",
+      "deliveryStyle": "urgent tense narrator hook",
+      "expression": "shocked",
+      "pose": "holding_phone",
+      "lookAtCharacterId": "max",
+      "sfxCue": "vine_boom",
+      "dutchTiltDeg": 0,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": 0.28,
+          "y": 1.94,
+          "z": 5.2
+        },
+        "endOffset": {
+          "x": -0.2,
+          "y": 1.88,
+          "z": 4.82
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 0.0,
+      "endTime": 4.355,
+      "duration": 4.355
+    },
+    {
+      "beatIndex": 1,
+      "speakerId": "max",
+      "transcript": "Relax, bro, I swapped our test packet with last year's answers.",
+      "deliveryStyle": "smug whispered scheme",
+      "expression": "smug",
+      "pose": "think",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "ding",
+      "dutchTiltDeg": 4,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": -0.36,
+          "y": 1.64,
+          "z": 3.3
+        },
+        "endOffset": {
+          "x": -0.15,
+          "y": 1.58,
+          "z": 2.94
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 4.475,
+      "endTime": 8.57,
+      "duration": 4.095
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "kevin",
+      "transcript": "Sick, so I should write my name on the answer key?",
+      "deliveryStyle": "cheerful dimwit inquiry",
+      "expression": "dumb",
+      "pose": "wave",
+      "lookAtCharacterId": "max",
+      "sfxCue": "boing",
+      "dutchTiltDeg": -4,
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": {
+          "x": 0.85,
+          "y": 1.66,
+          "z": 3.15
+        },
+        "endOffset": {
+          "x": 0.62,
+          "y": 1.6,
+          "z": 2.84
+        },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 8.69,
+      "endTime": 11.94,
+      "duration": 3.25
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "leo",
+      "transcript": "No! That's literally the teacher's master copy, put it back now!",
+      "deliveryStyle": "sharp panicked whisper",
+      "expression": "angry",
+      "pose": "pointing",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "bruh_buzz",
+      "dutchTiltDeg": -6,
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": {
+          "x": 0.18,
+          "y": 1.56,
+          "z": 2.75
+        },
+        "endOffset": {
+          "x": 0.05,
+          "y": 1.53,
+          "z": 2.48
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 12.06,
+      "endTime": 16.22,
+      "duration": 4.16
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "max",
+      "transcript": "Actually, if we cough really loud, nobody hears the paper tear.",
+      "deliveryStyle": "overconfident dumb strategy",
+      "expression": "wink",
+      "pose": "crossed_arms",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "ding",
+      "dutchTiltDeg": 5,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": -0.4,
+          "y": 1.62,
+          "z": 3.25
+        },
+        "endOffset": {
+          "x": -0.18,
+          "y": 1.58,
+          "z": 2.9
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 16.34,
+      "endTime": 20.435,
+      "duration": 4.095
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "leo",
+      "transcript": "How does coughing hide chewing up the teacher's desk folder?",
+      "deliveryStyle": "flat deadpan disbelief",
+      "expression": "deadpan",
+      "pose": "facepalm",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "bruh_buzz",
+      "dutchTiltDeg": 0,
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": {
+          "x": -0.18,
+          "y": 1.56,
+          "z": 2.72
+        },
+        "endOffset": {
+          "x": -0.04,
+          "y": 1.53,
+          "z": 2.46
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 20.555,
+      "endTime": 24.455,
+      "duration": 3.9
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "kevin",
+      "transcript": "Don't worry, I handed the shredded pile straight to the principal!",
+      "deliveryStyle": "proud oblivious glee",
+      "expression": "laugh",
+      "pose": "celebrate",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "whoosh",
+      "dutchTiltDeg": 5,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": -0.28,
+          "y": 1.92,
+          "z": 5.1
+        },
+        "endOffset": {
+          "x": 0.2,
+          "y": 1.86,
+          "z": 4.75
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 24.575,
+      "endTime": 28.865,
+      "duration": 4.29
+    },
+    {
+      "beatIndex": 7,
+      "speakerId": "max",
+      "transcript": "Dude, you wrote all three of our names in giant red marker!",
+      "deliveryStyle": "sweating fast panic",
+      "expression": "sweating",
+      "pose": "hands_on_head",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "whoosh",
+      "dutchTiltDeg": 7,
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": {
+          "x": -0.88,
+          "y": 1.66,
+          "z": 3.15
+        },
+        "endOffset": {
+          "x": -0.62,
+          "y": 1.6,
+          "z": 2.82
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 28.985,
+      "endTime": 32.82,
+      "duration": 3.835
+    },
+    {
+      "beatIndex": 8,
+      "speakerId": "kevin",
+      "transcript": "Well yeah, otherwise how would she know who deserves extra credit?",
+      "deliveryStyle": "clueless innocent logic",
+      "expression": "dumb",
+      "pose": "shrug",
+      "lookAtCharacterId": "max",
+      "sfxCue": "pop",
+      "dutchTiltDeg": -5,
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": {
+          "x": 0.22,
+          "y": 1.56,
+          "z": 2.74
+        },
+        "endOffset": {
+          "x": 0.08,
+          "y": 1.53,
+          "z": 2.48
+        },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 32.94,
+      "endTime": 37.23,
+      "duration": 4.29
+    },
+    {
+      "beatIndex": 9,
+      "speakerId": "leo",
+      "transcript": "That's the exact moment the intercom popped on for everyone.",
+      "deliveryStyle": "cold horrified narrator punch-in",
+      "expression": "mindblown",
+      "pose": "hands_on_head",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "vine_boom",
+      "dutchTiltDeg": -9,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "dramatic_zoom",
+        "startOffset": {
+          "x": 0.18,
+          "y": 1.62,
+          "z": 3.75
+        },
+        "endOffset": {
+          "x": 0.04,
+          "y": 1.54,
+          "z": 2.46
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 37.35,
+      "endTime": 41.25,
+      "duration": 3.9
+    },
+    {
+      "beatIndex": 10,
+      "speakerId": "kevin",
+      "transcript": "Ooh! I also pressed talk so the whole school heard Max sneeze!",
+      "deliveryStyle": "joyful dimwit double-down",
+      "expression": "wink",
+      "pose": "celebrate",
+      "lookAtCharacterId": "max",
+      "sfxCue": "boing",
+      "dutchTiltDeg": 8,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": 0.4,
+          "y": 1.64,
+          "z": 3.3
+        },
+        "endOffset": {
+          "x": 0.18,
+          "y": 1.58,
+          "z": 2.92
+        },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 41.37,
+      "endTime": 45.4,
+      "duration": 4.03
+    },
+    {
+      "beatIndex": 11,
+      "speakerId": "leo",
+      "transcript": "And that's why we passed the quiz in Saturday detention instead.",
+      "deliveryStyle": "dramatic deadpan narrator twist",
+      "expression": "cry",
+      "pose": "slumped",
+      "lookAtCharacterId": "kevin",
+      "dutchTiltDeg": 0,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": 0.0,
+          "y": 1.92,
+          "z": 5.05
+        },
+        "endOffset": {
+          "x": 0.0,
+          "y": 1.86,
+          "z": 4.65
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 45.52,
+      "endTime": 49.68,
+      "duration": 4.16
+    }
+  ],
+  "endingEffect": {
+    "type": "grayscale_shock_collage",
+    "triggerBeatIndex": 11,
+    "contrast": 1.38,
+    "vignette": 0.66,
+    "shakePx": 14,
+    "reactionCards": [
+      {
+        "characterId": "leo",
+        "expression": "cry",
+        "caption": "OH NO",
+        "position": "top_left",
+        "scale": 1.0,
+        "tiltDeg": -9,
+        "appearOffsetSec": 0.06
+      },
+      {
+        "characterId": "max",
+        "expression": "mindblown",
+        "caption": "CAUGHT!",
+        "position": "top_right",
+        "scale": 0.98,
+        "tiltDeg": 8,
+        "appearOffsetSec": 0.22
+      },
+      {
+        "characterId": "kevin",
+        "expression": "dumb",
+        "caption": "WHO, ME?",
+        "position": "mid_right",
+        "scale": 0.95,
+        "tiltDeg": -6,
+        "appearOffsetSec": 0.38
+      }
+    ]
+  }
+}

@@ -97,6 +97,61 @@ export function computeFallbackDuration(transcript: string): number {
 }
 
 export const DRAMATIC_PAUSE_SECONDS = 0.35;
+export const FAST_CUT_PAUSE_SECONDS = 0.12;
+
+const INTERRUPT_OPENERS_RE = /^(?:wait|no|stop|bro|bruh|hold\s+on|what|whoa|hey|don't|dont)\b/i;
+
+/**
+ * Computes a punchier inter-beat transition gap for comedic interrupts,
+ * dramatic reaction cuts, and narrator punch-ins without changing
+ * `lockBeatTimings` existing contract.
+ */
+export function computeTargetGapSeconds(
+  beat: BeatSpec | undefined,
+  nextBeat: BeatSpec | undefined,
+  defaultPause: number = DRAMATIC_PAUSE_SECONDS,
+): number {
+  const basePause =
+    Number.isFinite(defaultPause) && defaultPause >= 0
+      ? defaultPause
+      : DRAMATIC_PAUSE_SECONDS;
+  if (basePause === 0) return 0;
+  if (!beat || !nextBeat) return Number(basePause.toFixed(3));
+
+  const nextTranscript = nextBeat.transcript.trim();
+  const isHighEnergyInterrupt =
+    nextBeat.camera?.shotType === 'dramatic_zoom' ||
+    nextBeat.expression === 'shocked' ||
+    nextBeat.expression === 'mindblown' ||
+    nextBeat.expression === 'angry' ||
+    nextBeat.sfxCue === 'vine_boom' ||
+    nextBeat.sfxCue === 'record_scratch' ||
+    (nextBeat.speakerId !== beat.speakerId && INTERRUPT_OPENERS_RE.test(nextTranscript));
+
+  if (isHighEnergyInterrupt) {
+    const interruptGap = Math.min(basePause, Math.max(0.06, basePause * 0.55));
+    return Number(interruptGap.toFixed(3));
+  }
+
+  const isNarratorCut =
+    Boolean(nextBeat.narratorTag) !== Boolean(beat.narratorTag) ||
+    Boolean(nextBeat.narratorTag);
+  if (isNarratorCut) {
+    const narratorGap = Math.min(basePause, Math.max(0.08, basePause * 0.75));
+    return Number(narratorGap.toFixed(3));
+  }
+
+  const isDeadpanBreath =
+    beat.expression === 'deadpan' ||
+    beat.expression === 'dumb' ||
+    nextBeat.expression === 'deadpan';
+  if (isDeadpanBreath) {
+    const deadpanGap = Math.min(0.45, Math.max(basePause, basePause * 1.15 + 0.02));
+    return Number(deadpanGap.toFixed(3));
+  }
+
+  return Number(basePause.toFixed(3));
+}
 
 /**
  * Recalculates startTime, endTime, and duration sequentially for every beat,

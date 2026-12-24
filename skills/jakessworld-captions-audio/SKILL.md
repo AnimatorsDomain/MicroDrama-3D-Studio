@@ -1,64 +1,62 @@
 ---
 name: jakessworld-captions-audio
-description: Vertical 2-3 word bold uppercase pop-in caption discipline, speaker color highlights, ElevenLabs fast expressive voice locking, and SFX cue timing.
-target: all
+description: Active-word semantic 2-3 word pop-in captions, NARRATOR badge, ElevenLabs fast voice locking, and all 7 procedural comedy SFX cues.
+target: blueprint
 priority: 60
 ---
 
-# @JakessWorld Captions, Voice Locking & SFX Timing
+# @JakessWorld Captions, Voice Locking & Procedural SFX
 
-Audio timing and subtitle pop-ins turn good dialogue into hypnotic retention. Structure every beat so `captionChunks.ts` splits cleanly and voice synthesis sounds snappy rather than sleepy.
+Sharp subtitles and sample-accurate comedy SFX sell the punchline on phones whether users watch loud or half-muted.
 
-## 2-3 Word Bold Uppercase Pop-In Captions
+## 2-3 Word Active-Word Semantic Pop-In Captions
 
-MicroDrama 3D Studio's `chunkCaptionWords()` in `src/engine/captionChunks.ts` automatically:
-1. Strips inline `<tags>` and accidental `"Name: "` speaker prefixes.
-2. Groups dialogue into crisp **2-to-3-word phrases**.
-3. Splits 4-word remainders as `2 + 2` (avoiding awkward dangling 1-word tails!) and never truncates with `"..."`.
-4. Times each chunk proportionally by character length across the beat duration.
+`getActiveCaptionChunkState()` in `src/engine/captionChunks.ts` splits each beat into crisp **2-3 word uppercase chunks** (splitting 4-word tails as `2 + 2`, stripping `<tags>` and speaker prefixes) with a spring bounce (`1.15 -> 1.0` on `chunkAgeSec`), thick dark ink stroke, and **active-word semantic color highlights**:
 
-**Writing rules for clean chunks:**
-- Aim for **6, 8, 9, 10, 12, or 14 words** per beat—every chunk pops rhythmically at 2-3 words.
-- Avoid ultra-long compound words (> 14 characters) or unbroken hyphens/URLs that squeeze the 9:16 safe width.
-- Put punchline words near the end of a short beat so the final 2-word caption hits alongside the reaction pose.
-- Uppercase styling + thick dark shadow/stroke ensures legibility over both bright scenes and the high-contrast grayscale ending.
+| Highlight Kind | Color | Example Trigger Words |
+|---|---|---|
+| `panic` | `#ff4d4d` (red) | `STOP`, `RUN`, `ALARM`, `FIRE`, `NO`, `DEAD`, `RUINED`, `DON'T` |
+| `money` | `#4ade80` (lime) | `DOLLARS`, `GRAND`, `CASH`, `MILLION`, `RICH`, `WIN`, `DOUBLE`, `FREE` |
+| `emphasis` | `#fde047` (yellow) | `WAIT`, `NEVER`, `ACTUALLY`, `TWICE`, `WORST`, `EXACT`, `STILL` |
+| `normal` | `#ffffff` (white) | Connecting words (still bold uppercase with thick dark stroke) |
 
-## Speaker Color Highlight Palette
+- When **`narratorTag: true`**, the overlay displays a compact **`NARRATOR`** pill badge above the caption (switching to the character's name pill on direct banter).
+- **Writing tip**: target **6, 8, 9, 10, 11, 12, or 14 words** and place a punchy `money`, `panic`, or `emphasis` keyword near the end of the line so the active-word flash lands right on the cut!
 
-When styling speaker badges or highlighted words (in custom overlays, thumbnails, or companion render pipelines), lock these high-contrast colors to the permanent trio:
+## Speaker Color Palette
 
 | Speaker | Highlight Hex / RGB | Role |
 |---|---|---|
 | **Leo** | `#6eff96` / `[110, 255, 150]` | Emerald straight-man / narrator |
 | **Max** | `#73c8ff` / `[115, 200, 255]` | Sky-blue overconfident wingman |
 | **Kevin** | `#ffc355` / `[255, 195, 85]` | Amber-gold chaos dimwit |
-| **Narrator / Neutral** | `#ffffff` / `[255, 255, 255]` | Crisp white (or `#fde047` yellow pop on stakes/numbers like `MILLION`, `NEVER`, `WRONG`) |
+| **Narrator** | `#ffffff` / `[255, 255, 255]` | Crisp white (`#fde047` pop on emphasis) |
 
-## ElevenLabs Fast Expressive Voice Locking
+## ElevenLabs Fast Voice Locking & Tight Breath Gaps
 
-- **Preferred fast model**: `eleven_flash_v2_5` — lowest latency and crisp rapid-fire pacing ideal for 10-12 beat Shorts.
-- **Alternative expressive model**: `eleven_multilingual_v2` — slightly richer comedic inflection and sigh/scoff nuance when latency matters less.
-- **1-to-1 Voice Locking**: `src/engine/voiceAssignment.ts` assigns each character a unique voice ID across the entire short so voices never collide or swap between beats.
-  - Default ElevenLabs male pool slots: `IKne3meq5aSn9XLyUdCD` (Charlie), `TX3LPaxmHKxFdv7VOQHJ` (Liam), `nPczCjzI2devNBz1zQrb` (Brian).
-  - Default ElevenLabs female pool slots: `FGY2WhTYpPnrIDTdsKH5` (Laura), `EXAVITQu4vr4xnSDxMaL` (Sarah), `cgSgspJ2msm6clMCkdW9` (Jessica).
-- **Never hardcode API keys** in skills, blueprints, or code. Configure BYOK keys only via environment variables (`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) or the Studio's API Keys tab.
-- Guide vocal energy via `deliveryStyle` (which does NOT appear in captions):
-  - Beat 1: `"urgent breathless hook"`
-  - Wingman pitch: `"smug fast know-it-all"`
-  - Dimwit joy: `"bouncy cheerful oblivious"`
-  - Deadpan burn: `"flat exhausted deadpan"`
-  - Twist ending: `"dramatic horrified deadpan narrator"`
+- **Default fast model**: `eleven_flash_v2_5` — crisp rapid-fire banter timing.
+- **Alternative expressive model**: `eleven_multilingual_v2` — deeper sarcasm/scoff nuance.
+- **Fast-cut pacing**: `FAST_CUT_PAUSE_SECONDS = 0.12` (range `0.10-0.14s`) tightens breath gaps automatically on shorts with `endingEffect`!
+- **Top `hookBanner` pill** (optional, max `36` chars): bold scroll-stopper banner rendered cleanly above action for the first `2.2s` (e.g., `"$100K SILENT HALLWAY"`, `"$500 GOLDEN DONUT"`, `"NO CHEATING ALLOWED"`).
+- **Sneaky Comedy BGM**: `src/services/sfxSynth.ts` layers a quiet playful pizzicato/marimba loop underneath dialogue and **cuts abruptly dead silent** on the grayscale freeze right as `record_scratch` fires!
+- **1-to-1 Voice Locking** (`src/engine/voiceAssignment.ts`): keeps every character on a distinct voice (`IKne3meq5aSn9XLyUdCD` Charlie, `TX3LPaxmHKxFdv7VOQHJ` Liam, `nPczCjzI2devNBz1zQrb` Brian; female pool `FGY2WhTYpPnrIDTdsKH5` Laura, `EXAVITQu4vr4xnSDxMaL` Sarah, `cgSgspJ2msm6clMCkdW9` Jessica). Never hardcode API keys—use BYOK env vars or the API Keys tab.
 
-## SFX Cue Timing Guide (Audio Sweetening & Companion Export)
+## All 7 Procedural Comedy SFX Cues (`sfxCue`)
 
-*Note: MicroDrama 3D Studio's blueprint JSON stores dialogue/camera/ending state (`endingEffect`), while SFX cues below guide companion audio/video editing passes (e.g., Remotion, CapCut, ffmpeg, or future SFX mixers) on the exact beat offsets.*
+Synthesized zero-dependency by `src/services/sfxSynth.ts` for **both** live preview (`LiveSfxPlayer`) and exported MP4 audio (`renderOfflineMix`):
 
-| Beat Moment | Recommended SFX | Offset | Intent |
-|---|---|---|---|
-| Beat 1 hook number/rule | `whoosh` or `cash_chime` | `+0.00s` | Grabs ear inside 0.3s |
-| Camera whip / `dramatic_zoom` | `whoosh` | `+0.00s` | Sells sudden cut energy |
-| Dimwit bad button / prop grab | `button_click` or `boing` | `+0.10s` | Tactile slapstick laugh |
-| Deadpan / dumb claim reaction | `pop` | `+0.05s` | Snappy eyebrow/face reveal |
-| Sudden alarm / failure reveal | `alarm_buzz` | `+0.00s` | Raises stakes instantly |
-| **Final `endingEffect` beat** | **`record_scratch` -> `vine_boom`** | **`0.00s` -> `+0.08s`** | Locks the grayscale shock freeze + polaroid impact |
-| Each polaroid card pop-in | subtle `pop` | `+0.06s`, `+0.22s`, `+0.38s` | Syncs audio hit to each card's `appearOffsetSec` |
+| `sfxCue` | Sound Feel | Best Beat Placement |
+|---|---|---|
+| `vine_boom` | Iconic deep sub-bass drop (`~1.15s`) | Beat 1 stakes slam, Rule-of-3 horror reveal, `dramatic_zoom` |
+| `record_scratch` | Rapid vinyl stop-and-rip (`~0.32s`) | Shock freeze-frame ending (auto-fired by `endingEffect`!) or huge mid-script screech |
+| `pop` | Crisp cartoon bubble/polaroid pop (`~0.11s`) | Cheeky reveal, innocent quip, each polaroid cutout pop-in |
+| `whoosh` | Fast whip-pan air swoosh (`~0.24s`) | Rapid camera angle changes, escalating wide/OTS cuts |
+| `boing` | Playful dimwit spring wobble (`~0.42s`) | Kevin's clueless questions, dumb logic, button press setup |
+| `ding` | Bright cheeky bell chime (`~0.45s`) | Max's smug "genius" loophole pitch or fake science flex |
+| `bruh_buzz` | Short low error/brass buzz (`~0.28s`) | Leo's exhausted `deadpan` burn or `facepalm` comeback |
+
+## SFX Placement Rules (DO vs DON'T)
+
+- **DO**: Place explicit `sfxCue` on **5-8 key beats** so every beat lands sharply without muddying dialogue, and **leave `sfxCue` omitted on the final `endingEffect` trigger beat** so `buildSfxTimeline` fires the clean `record_scratch` (`+0.00s`) -> `vine_boom` (`+0.06s`) -> staggered polaroid `pop` stack automatically (zero double-boom!).
+- **DO**: Note smart auto-cues fill silent gaps (`dramatic_zoom` -> `vine_boom`, `dumb` -> `boing`, `angry` -> `bruh_buzz`, `wink`/`smug` -> `ding`, shot-type switches -> subtle `whoosh`).
+- **DON'T**: Stack `vine_boom` on 5+ consecutive beats—save full booms for Beat 1, the Rule-of-3 catastrophe, and the grayscale ending slam so every hit still hits hard!

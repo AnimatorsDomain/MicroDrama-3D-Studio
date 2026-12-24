@@ -12,6 +12,7 @@ import type {
   PropSpec,
   PropType,
   RoomType,
+  SfxCueType,
   ShotType,
   VoiceName,
 } from '../types/drama';
@@ -55,6 +56,15 @@ export const VALID_ENDING_POSITIONS: EndingEffectPosition[] = [
   'bottom_right',
   'mid_left',
   'mid_right',
+];
+export const VALID_SFX_CUES: SfxCueType[] = [
+  'vine_boom',
+  'record_scratch',
+  'pop',
+  'whoosh',
+  'boing',
+  'ding',
+  'bruh_buzz',
 ];
 const VALID_SHOTS: ShotType[] = [
   'wide',
@@ -131,6 +141,18 @@ function sanitizeTranscript(raw: string): string {
   return stripped || 'Wait... did you just hear that?';
 }
 
+export function normalizeCardCaption(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalized = raw.replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 18).trim();
+  return normalized || undefined;
+}
+
+export function normalizeHookBanner(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalized = raw.replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 36).trim();
+  return normalized || undefined;
+}
+
 export function normalizeEndingEffect(
   raw: unknown,
   characters: CharacterSpec[],
@@ -157,6 +179,7 @@ export function normalizeEndingEffect(
     const position = typeof card.position === 'string' ? card.position.trim() : '';
     if (!characterId || !charIds.has(characterId)) continue;
     if (!VALID_ENDING_POSITIONS.includes(position as EndingEffectPosition)) continue;
+    const caption = normalizeCardCaption(card.caption);
 
     reactionCards.push({
       characterId,
@@ -167,6 +190,7 @@ export function normalizeEndingEffect(
       scale: Number(clamp(safeNumber(card.scale, 1.0), 0.4, 1.8).toFixed(2)),
       tiltDeg: Number(clamp(safeNumber(card.tiltDeg, 0), -35, 35).toFixed(1)),
       appearOffsetSec: Number(clamp(safeNumber(card.appearOffsetSec, 0), 0, 5).toFixed(2)),
+      ...(caption ? { caption } : {}),
     });
   }
 
@@ -318,6 +342,17 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
 
     const transcript = sanitizeTranscript(typeof b.transcript === 'string' ? b.transcript : '');
     const estimatedDur = computeFallbackDuration(transcript);
+    const sfxCue =
+      typeof b.sfxCue === 'string' && VALID_SFX_CUES.includes(b.sfxCue as SfxCueType)
+        ? (b.sfxCue as SfxCueType)
+        : undefined;
+    const rawTilt = b.dutchTiltDeg;
+    const parsedTilt = typeof rawTilt === 'number' ? rawTilt : Number(rawTilt);
+    const dutchTiltDeg =
+      rawTilt !== undefined && rawTilt !== null && rawTilt !== '' && Number.isFinite(parsedTilt)
+        ? Number(clamp(parsedTilt, -12, 12).toFixed(1))
+        : undefined;
+    const narratorTag = typeof b.narratorTag === 'boolean' ? b.narratorTag : undefined;
 
     return {
       beatIndex: idx,
@@ -349,6 +384,9 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
       startTime: 0,
       endTime: estimatedDur,
       duration: estimatedDur,
+      ...(sfxCue ? { sfxCue } : {}),
+      ...(dutchTiltDeg !== undefined ? { dutchTiltDeg } : {}),
+      ...(narratorTag !== undefined ? { narratorTag } : {}),
     };
   });
 
@@ -358,6 +396,7 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
   );
 
   const endingEffect = normalizeEndingEffect(obj.endingEffect, characters, beats.length);
+  const hookBanner = normalizeHookBanner(obj.hookBanner);
 
   return {
     title:
@@ -372,5 +411,6 @@ export function validateAndNormalizeBlueprint(raw: unknown): MicroDramaBlueprint
     characters,
     beats,
     ...(endingEffect ? { endingEffect } : {}),
+    ...(hookBanner ? { hookBanner } : {}),
   };
 }

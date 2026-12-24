@@ -149,6 +149,25 @@ export interface CameraBeatSpec {
   targetCharacterId: string;
 }
 
+export type SfxCueType =
+  | 'vine_boom'
+  | 'record_scratch'
+  | 'pop'
+  | 'whoosh'
+  | 'boing'
+  | 'ding'
+  | 'bruh_buzz';
+
+export const ALL_SFX_CUES: readonly SfxCueType[] = [
+  'vine_boom',
+  'record_scratch',
+  'pop',
+  'whoosh',
+  'boing',
+  'ding',
+  'bruh_buzz',
+];
+
 export interface BeatSpec {
   beatIndex: number;
   speakerId: string;
@@ -162,6 +181,9 @@ export interface BeatSpec {
   endTime: number;
   duration: number;
   isFallbackAudio?: boolean;
+  sfxCue?: SfxCueType;
+  dutchTiltDeg?: number;
+  narratorTag?: boolean;
 }
 
 export interface EndingEffectCardSpec {
@@ -171,6 +193,7 @@ export interface EndingEffectCardSpec {
   scale: number;
   tiltDeg: number;
   appearOffsetSec: number;
+  caption?: string;
 }
 
 export interface EndingEffectSpec {
@@ -182,6 +205,8 @@ export interface EndingEffectSpec {
   reactionCards: EndingEffectCardSpec[];
 }
 
+export type ExportResolutionPreset = '720p' | '1080p';
+
 export interface MicroDramaBlueprint {
   title: string;
   logline: string;
@@ -189,6 +214,7 @@ export interface MicroDramaBlueprint {
   characters: CharacterSpec[];
   beats: BeatSpec[];
   endingEffect?: EndingEffectSpec;
+  hookBanner?: string;
 }
 
 export type StageStatus = 'pending' | 'running' | 'done' | 'error';

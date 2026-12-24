@@ -14,6 +14,51 @@ export const DEFAULT_BYOK_CONFIG: ByokConfig = {
   rememberInBrowser: true,
 };
 
+function normalizeApiKey(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\r\n]+/g, '').trim();
+}
+
+function normalizeByokConfig(raw?: Partial<ByokConfig> | null): ByokConfig {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return {
+    llmProvider:
+      source.llmProvider === 'gemini' ||
+      source.llmProvider === 'openai' ||
+      source.llmProvider === 'auto'
+        ? source.llmProvider
+        : DEFAULT_BYOK_CONFIG.llmProvider,
+    geminiKey: normalizeApiKey(source.geminiKey),
+    geminiModel:
+      source.geminiModel === 'gemini-4-neon' ||
+      source.geminiModel === 'gemini-3-flash-preview' ||
+      source.geminiModel === 'gemini-4-hydrogen'
+        ? source.geminiModel
+        : DEFAULT_BYOK_CONFIG.geminiModel,
+    openaiKey: normalizeApiKey(source.openaiKey),
+    openaiModel:
+      source.openaiModel === 'gpt-4.1-mini' ||
+      source.openaiModel === 'gpt-4o' ||
+      source.openaiModel === 'gpt-4o-mini'
+        ? source.openaiModel
+        : DEFAULT_BYOK_CONFIG.openaiModel,
+    ttsProvider:
+      source.ttsProvider === 'elevenlabs' ||
+      source.ttsProvider === 'openai' ||
+      source.ttsProvider === 'gemini' ||
+      source.ttsProvider === 'auto'
+        ? source.ttsProvider
+        : DEFAULT_BYOK_CONFIG.ttsProvider,
+    elevenLabsKey: normalizeApiKey(source.elevenLabsKey),
+    elevenLabsModel:
+      source.elevenLabsModel === 'eleven_multilingual_v2' ||
+      source.elevenLabsModel === 'eleven_flash_v2_5'
+        ? source.elevenLabsModel
+        : DEFAULT_BYOK_CONFIG.elevenLabsModel,
+    rememberInBrowser: source.rememberInBrowser !== false,
+  };
+}
+
 export function loadByokConfig(): ByokConfig {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
@@ -21,36 +66,11 @@ export function loadByokConfig(): ByokConfig {
     }
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_BYOK_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<ByokConfig>;
-    return {
-      llmProvider:
-        parsed.llmProvider === 'gemini' || parsed.llmProvider === 'openai' || parsed.llmProvider === 'auto'
-          ? parsed.llmProvider
-          : 'auto',
-      geminiKey: typeof parsed.geminiKey === 'string' ? parsed.geminiKey : '',
-      geminiModel:
-        parsed.geminiModel === 'gemini-4-neon' || parsed.geminiModel === 'gemini-3-flash-preview'
-          ? parsed.geminiModel
-          : 'gemini-4-hydrogen',
-      openaiKey: typeof parsed.openaiKey === 'string' ? parsed.openaiKey : '',
-      openaiModel:
-        parsed.openaiModel === 'gpt-4.1-mini' || parsed.openaiModel === 'gpt-4o'
-          ? parsed.openaiModel
-          : 'gpt-4o-mini',
-      ttsProvider:
-        parsed.ttsProvider === 'elevenlabs' ||
-        parsed.ttsProvider === 'openai' ||
-        parsed.ttsProvider === 'gemini' ||
-        parsed.ttsProvider === 'auto'
-          ? parsed.ttsProvider
-          : 'auto',
-      elevenLabsKey: typeof parsed.elevenLabsKey === 'string' ? parsed.elevenLabsKey : '',
-      elevenLabsModel:
-        parsed.elevenLabsModel === 'eleven_multilingual_v2'
-          ? 'eleven_multilingual_v2'
-          : 'eleven_flash_v2_5',
-      rememberInBrowser: parsed.rememberInBrowser !== false,
-    };
+    const parsed = JSON.parse(raw) as Partial<ByokConfig> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_BYOK_CONFIG };
+    }
+    return normalizeByokConfig(parsed);
   } catch {
     return { ...DEFAULT_BYOK_CONFIG };
   }
@@ -59,11 +79,12 @@ export function loadByokConfig(): ByokConfig {
 export function saveByokConfig(config: ByokConfig): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    if (!config.rememberInBrowser) {
+    if (!config || !config.rememberInBrowser) {
       window.localStorage.removeItem(STORAGE_KEY);
       return;
     }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    const sanitized = normalizeByokConfig(config);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore storage quota errors
   }
@@ -79,19 +100,17 @@ export function clearSavedByokConfig(): void {
 }
 
 export function buildByokHeaders(config: ByokConfig): Record<string, string> {
+  const normalized = normalizeByokConfig(config);
   const headers: Record<string, string> = {
-    'x-llm-provider': config.llmProvider,
-    'x-gemini-model': config.geminiModel,
-    'x-openai-model': config.openaiModel,
-    'x-tts-provider': config.ttsProvider,
-    'x-elevenlabs-model': config.elevenLabsModel,
+    'x-llm-provider': normalized.llmProvider,
+    'x-gemini-model': normalized.geminiModel,
+    'x-openai-model': normalized.openaiModel,
+    'x-tts-provider': normalized.ttsProvider,
+    'x-elevenlabs-model': normalized.elevenLabsModel,
   };
-  const gKey = config.geminiKey.trim();
-  const oKey = config.openaiKey.trim();
-  const eKey = config.elevenLabsKey.trim();
-  if (gKey) headers['x-gemini-key'] = gKey;
-  if (oKey) headers['x-openai-key'] = oKey;
-  if (eKey) headers['x-elevenlabs-key'] = eKey;
+  if (normalized.geminiKey) headers['x-gemini-key'] = normalized.geminiKey;
+  if (normalized.openaiKey) headers['x-openai-key'] = normalized.openaiKey;
+  if (normalized.elevenLabsKey) headers['x-elevenlabs-key'] = normalized.elevenLabsKey;
   return headers;
 }
 
@@ -104,58 +123,100 @@ export function resolveActiveProviderSummary(
   voiceReady: boolean;
   voiceLabel: string;
 } {
-  const hasGemini = Boolean(config.geminiKey.trim()) || serverKeys.gemini;
-  const hasOpenai = Boolean(config.openaiKey.trim()) || serverKeys.openai;
-  const hasEleven = Boolean(config.elevenLabsKey.trim()) || serverKeys.elevenlabs;
+  const normalized = normalizeByokConfig(config);
+  const serverGemini = Boolean(serverKeys?.gemini);
+  const serverOpenai = Boolean(serverKeys?.openai);
+  const serverEleven = Boolean(serverKeys?.elevenlabs);
+
+  const hasByokGemini = Boolean(normalized.geminiKey);
+  const hasByokOpenai = Boolean(normalized.openaiKey);
+  const hasByokEleven = Boolean(normalized.elevenLabsKey);
+
+  const hasGemini = hasByokGemini || serverGemini;
+  const hasOpenai = hasByokOpenai || serverOpenai;
+  const hasEleven = hasByokEleven || serverEleven;
 
   let scriptReady = false;
   let scriptLabel = 'Add Google AI Studio or OpenAI key';
 
-  if (config.llmProvider === 'openai') {
+  if (normalized.llmProvider === 'openai') {
     scriptReady = hasOpenai;
-    scriptLabel = hasOpenai ? `OpenAI (${config.openaiModel})` : 'OpenAI key required';
-  } else if (config.llmProvider === 'gemini') {
+    scriptLabel = hasOpenai
+      ? hasByokOpenai
+        ? `OpenAI (${normalized.openaiModel})`
+        : `OpenAI (${normalized.openaiModel} · server)`
+      : hasGemini
+        ? 'OpenAI key required (or switch to Auto)'
+        : 'OpenAI key required';
+  } else if (normalized.llmProvider === 'gemini') {
     scriptReady = hasGemini;
     scriptLabel = hasGemini
-      ? `Google AI Studio (${config.geminiModel})`
-      : 'Google AI Studio key required';
+      ? hasByokGemini
+        ? `Google AI Studio (${normalized.geminiModel})`
+        : `Google AI Studio (${normalized.geminiModel} · server)`
+      : hasOpenai
+        ? 'Google AI Studio key required (or switch to Auto)'
+        : 'Google AI Studio key required';
   } else {
-    if (config.openaiKey.trim() && !config.geminiKey.trim()) {
+    if (hasByokOpenai && !hasByokGemini) {
       scriptReady = true;
-      scriptLabel = `OpenAI (${config.openaiModel})`;
+      scriptLabel = `OpenAI (${normalized.openaiModel})`;
     } else if (hasGemini) {
       scriptReady = true;
-      scriptLabel = `Google AI Studio (${config.geminiModel})`;
+      scriptLabel = hasByokGemini
+        ? `Google AI Studio (${normalized.geminiModel})`
+        : `Google AI Studio (${normalized.geminiModel} · server)`;
     } else if (hasOpenai) {
       scriptReady = true;
-      scriptLabel = `OpenAI (${config.openaiModel})`;
+      scriptLabel = hasByokOpenai
+        ? `OpenAI (${normalized.openaiModel})`
+        : `OpenAI (${normalized.openaiModel} · server)`;
     }
   }
 
   let voiceReady = false;
-  let voiceLabel = 'Add ElevenLabs or OpenAI key';
+  let voiceLabel = 'Add ElevenLabs, OpenAI, or Gemini key';
 
-  if (config.ttsProvider === 'elevenlabs') {
+  if (normalized.ttsProvider === 'elevenlabs') {
     voiceReady = hasEleven;
-    voiceLabel = hasEleven ? 'ElevenLabs' : 'ElevenLabs key required';
-  } else if (config.ttsProvider === 'openai') {
+    voiceLabel = hasEleven
+      ? hasByokEleven
+        ? 'ElevenLabs'
+        : 'ElevenLabs (server)'
+      : hasOpenai || hasGemini
+        ? 'ElevenLabs key required (or switch to Auto)'
+        : 'ElevenLabs key required';
+  } else if (normalized.ttsProvider === 'openai') {
     voiceReady = hasOpenai;
-    voiceLabel = hasOpenai ? 'OpenAI Voice' : 'OpenAI key required';
-  } else if (config.ttsProvider === 'gemini') {
+    voiceLabel = hasOpenai
+      ? hasByokOpenai
+        ? 'OpenAI Voice'
+        : 'OpenAI Voice (server)'
+      : hasEleven || hasGemini
+        ? 'OpenAI key required (or switch to Auto)'
+        : 'OpenAI key required';
+  } else if (normalized.ttsProvider === 'gemini') {
     voiceReady = hasGemini;
-    voiceLabel = hasGemini ? 'Gemini Lite TTS' : 'Google AI Studio key required';
+    voiceLabel = hasGemini
+      ? hasByokGemini
+        ? 'Gemini Lite TTS'
+        : 'Gemini Lite TTS (server)'
+      : hasEleven || hasOpenai
+        ? 'Google AI Studio key required (or switch to Auto)'
+        : 'Google AI Studio key required';
   } else {
     if (hasEleven) {
       voiceReady = true;
-      voiceLabel = 'ElevenLabs';
+      voiceLabel = hasByokEleven ? 'ElevenLabs' : 'ElevenLabs (server)';
     } else if (hasOpenai) {
       voiceReady = true;
-      voiceLabel = 'OpenAI Voice';
+      voiceLabel = hasByokOpenai ? 'OpenAI Voice' : 'OpenAI Voice (server)';
     } else if (hasGemini) {
       voiceReady = true;
-      voiceLabel = 'Gemini Lite TTS';
+      voiceLabel = hasByokGemini ? 'Gemini Lite TTS' : 'Gemini Lite TTS (server)';
     }
   }
 
   return { scriptReady, scriptLabel, voiceReady, voiceLabel };
 }
+

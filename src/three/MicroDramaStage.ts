@@ -44,9 +44,25 @@ export function elasticPopScale(ageSec: number): number {
   return Math.max(0, Math.min(1.28, val));
 }
 
+export const CAPTION_COLORS: Record<'normal' | 'emphasis' | 'panic' | 'money', string> = {
+  normal: '#ffffff',
+  emphasis: '#fde047',
+  panic: '#ff4d4d',
+  money: '#4ade80',
+};
+
+export function captionPopScale(chunkAgeSec: number): number {
+  if (chunkAgeSec <= 0) return 1.15;
+  if (chunkAgeSec >= 0.22) return 1.0;
+  const t = chunkAgeSec / 0.22;
+  return 1 + 0.15 * Math.exp(-6.5 * t) * Math.cos(t * Math.PI * 1.8);
+}
+
 export interface EndingFrameMetrics {
   contrast: number;
   vignette: number;
+  vignettePulse: number;
+  flashAlpha: number;
   shakeX: number;
   shakeY: number;
   zoom: number;
@@ -61,15 +77,20 @@ export function computeEndingFrameMetrics(
   const safeElapsed = Math.max(0, elapsedInEnding);
   const contrast = THREE.MathUtils.clamp(endingEffect.contrast ?? 1.38, 0.8, 2.2);
   const vignette = THREE.MathUtils.clamp(endingEffect.vignette ?? 0.65, 0.0, 1.0);
+  const vignettePulse = Math.min(0.96, vignette * (0.94 + 0.09 * Math.sin(safeElapsed * 5.2)));
+  const flashAlpha =
+    safeElapsed < 0.08 ? Math.pow(1 - safeElapsed / 0.08, 1.4) * 0.92 : 0;
   const shakePx = THREE.MathUtils.clamp(endingEffect.shakePx ?? 12, 0, 32);
   const scaleFactor = Math.max(0.35, viewportWidth / 720);
-  const shakeDecay = safeElapsed < 0.24 ? Math.pow(1 - safeElapsed / 0.24, 2) : 0;
+  const shakeDecay = safeElapsed < 0.26 ? Math.pow(1 - safeElapsed / 0.26, 1.8) : 0;
   return {
     contrast,
     vignette,
-    shakeX: Math.sin(safeElapsed * 115) * shakePx * scaleFactor * shakeDecay,
-    shakeY: Math.cos(safeElapsed * 143) * shakePx * scaleFactor * shakeDecay,
-    zoom: 1 + Math.min(0.085, safeElapsed * 0.028),
+    vignettePulse,
+    flashAlpha,
+    shakeX: Math.sin(safeElapsed * 122) * shakePx * scaleFactor * shakeDecay,
+    shakeY: Math.cos(safeElapsed * 151) * shakePx * scaleFactor * shakeDecay,
+    zoom: 1 + Math.min(0.095, safeElapsed * 0.032),
     elapsedInEnding: safeElapsed,
   };
 }
@@ -158,6 +179,7 @@ export class MicroDramaStage {
   private cutoutCache = new Map<string, HTMLCanvasElement>();
 
   private keyLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
 
@@ -165,6 +187,7 @@ export class MicroDramaStage {
   private disposed = false;
   private isExporting = false;
   private snapCameraNextFrame = false;
+  private currentCameraRoll = 0;
   private renderBusy = false;
   private renderDirty = false;
   private lastClockTime = performance.now();
@@ -186,7 +209,7 @@ export class MicroDramaStage {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
@@ -219,19 +242,20 @@ export class MicroDramaStage {
       }
     });
 
-    // Studio PBR environment reflection via RoomEnvironment
+    // Studio PBR environment reflection via RoomEnvironment (restrained intensity so colors stay rich)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = this.envTex;
+    this.scene.environmentIntensity = 0.42;
     pmremGenerator.dispose();
 
     this.contactShadowTex = createContactShadowTexture();
 
-    // Balanced 3-point lighting rig (1 shadow caster with tight frustum)
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+    // Calibrated 4-light Roblox-style rig (zero blown-out skin highlights, crisp color + B&W contrast)
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.46);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff4e0, 2.0);
+    this.keyLight = new THREE.DirectionalLight(0xfff4e0, 1.55);
     this.keyLight.position.set(4.5, 7.5, 5.5);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -245,8 +269,12 @@ export class MicroDramaStage {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
-    this.rimLight.position.set(-4.0, 4.5, -5.0);
+    this.fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.28);
+    this.fillLight.position.set(-4.2, 2.8, 4.6);
+    this.scene.add(this.fillLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.72);
+    this.rimLight.position.set(-3.8, 4.2, -4.6);
     this.scene.add(this.rimLight);
 
     this.sceneRoot = new THREE.Group();
@@ -290,7 +318,7 @@ export class MicroDramaStage {
     const height = Math.max(this.container.clientHeight, 100);
     const aspect = width / height;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 0.85 ? 50 : 42;
+    this.camera.fov = aspect < 0.85 ? 58 : 42;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
     this.applyTimelineFrame(this.frameInputProvider(), 0.016);
@@ -322,7 +350,7 @@ export class MicroDramaStage {
     this.renderer.setPixelRatio(1);
     const aspect = width / height;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < 0.85 ? 50 : 42;
+    this.camera.fov = aspect < 0.85 ? 58 : 42;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
 
@@ -440,16 +468,17 @@ export class MicroDramaStage {
 
     const portraitScene = new THREE.Scene();
     portraitScene.environment = this.envTex;
+    portraitScene.environmentIntensity = 0.36;
     const bgTint = new THREE.Color(rig.spec.shirtColor).lerp(
-      new THREE.Color('#f1f5f9'),
-      0.62,
+      new THREE.Color('#334155'),
+      0.42,
     );
     portraitScene.background = bgTint;
 
-    const portraitHemi = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.35);
-    const portraitKey = new THREE.DirectionalLight(0xfffaf0, 1.95);
+    const portraitHemi = new THREE.HemisphereLight(0xffffff, 0x475569, 0.72);
+    const portraitKey = new THREE.DirectionalLight(0xfffaf0, 1.32);
     portraitKey.position.set(2.2, 3.0, 3.6);
-    const portraitRim = new THREE.DirectionalLight(0xbae6fd, 0.95);
+    const portraitRim = new THREE.DirectionalLight(0x7dd3fc, 0.56);
     portraitRim.position.set(-2.5, 2.2, 1.2);
     portraitScene.add(portraitHemi, portraitKey, portraitRim);
 
@@ -616,49 +645,64 @@ export class MicroDramaStage {
     if (mood === 'golden_hour') {
       this.scene.background = new THREE.Color('#2d1e2f');
       this.scene.fog = new THREE.FogExp2('#2d1e2f', 0.024);
-      this.keyLight.color.set('#ffcf96');
-      this.keyLight.intensity = 2.2;
+      this.keyLight.color.set('#ffd08a');
+      this.keyLight.intensity = 1.65;
+      this.fillLight.color.set('#93c5fd');
+      this.fillLight.intensity = 0.26;
       this.hemiLight.color.set('#fed7aa');
       this.hemiLight.groundColor.set('#451a03');
-      this.hemiLight.intensity = 0.85;
-      this.rimLight.color.set('#f472b6');
+      this.hemiLight.intensity = 0.42;
+      this.rimLight.color.set('#fb7185');
+      this.rimLight.intensity = 0.8;
     } else if (mood === 'moody_night') {
       this.scene.background = new THREE.Color('#090d1a');
       this.scene.fog = new THREE.FogExp2('#090d1a', 0.032);
       this.keyLight.color.set('#93c5fd');
-      this.keyLight.intensity = 1.45;
+      this.keyLight.intensity = 1.32;
+      this.fillLight.color.set('#818cf8');
+      this.fillLight.intensity = 0.28;
       this.hemiLight.color.set('#64748b');
       this.hemiLight.groundColor.set('#0f172a');
-      this.hemiLight.intensity = 0.72;
-      this.rimLight.color.set('#38bdf8');
+      this.hemiLight.intensity = 0.36;
+      this.rimLight.color.set('#22d3ee');
+      this.rimLight.intensity = 0.95;
     } else if (mood === 'neon_dusk') {
       this.scene.background = new THREE.Color('#131126');
       this.scene.fog = new THREE.FogExp2('#131126', 0.026);
-      this.keyLight.color.set('#fde68a');
-      this.keyLight.intensity = 1.85;
+      this.keyLight.color.set('#fde047');
+      this.keyLight.intensity = 1.48;
+      this.fillLight.color.set('#38bdf8');
+      this.fillLight.intensity = 0.32;
       this.hemiLight.color.set('#a5b4fc');
       this.hemiLight.groundColor.set('#1e1b4b');
-      this.hemiLight.intensity = 0.9;
-      this.rimLight.color.set('#fb7185');
+      this.hemiLight.intensity = 0.44;
+      this.rimLight.color.set('#f43f5e');
+      this.rimLight.intensity = 0.9;
     } else if (mood === 'fluorescent') {
       this.scene.background = new THREE.Color('#1e293b');
       this.scene.fog = new THREE.FogExp2('#1e293b', 0.02);
-      this.keyLight.color.set('#f8fafc');
-      this.keyLight.intensity = 2.1;
+      this.keyLight.color.set('#fffdf8');
+      this.keyLight.intensity = 1.5;
+      this.fillLight.color.set('#bfdbfe');
+      this.fillLight.intensity = 0.3;
       this.hemiLight.color.set('#e2e8f0');
       this.hemiLight.groundColor.set('#334155');
-      this.hemiLight.intensity = 1.05;
-      this.rimLight.color.set('#7dd3fc');
+      this.hemiLight.intensity = 0.48;
+      this.rimLight.color.set('#38bdf8');
+      this.rimLight.intensity = 0.72;
     } else {
       // bright_day
       this.scene.background = new THREE.Color('#1e293b');
       this.scene.fog = new THREE.FogExp2('#1e293b', 0.018);
-      this.keyLight.color.set('#fff7ed');
-      this.keyLight.intensity = 2.15;
+      this.keyLight.color.set('#fff3d6');
+      this.keyLight.intensity = 1.55;
+      this.fillLight.color.set('#fed7aa');
+      this.fillLight.intensity = 0.28;
       this.hemiLight.color.set('#bae6fd');
       this.hemiLight.groundColor.set('#475569');
-      this.hemiLight.intensity = 0.95;
-      this.rimLight.color.set('#fef08a');
+      this.hemiLight.intensity = 0.46;
+      this.rimLight.color.set('#7dd3fc');
+      this.rimLight.intensity = 0.72;
     }
   }
 
@@ -703,6 +747,10 @@ export class MicroDramaStage {
   public ensureLoopRunning(): void {
     const input = this.frameInputProvider();
     this.controls.enabled = input.manualCameraMode && !input.isPlaying;
+    if (this.controls.enabled) {
+      this.currentCameraRoll = 0;
+      this.camera.up.set(0, 1, 0);
+    }
     if (input.isPlaying && !this.frameId) {
       this.startLoop();
     } else if (!input.isPlaying) {
@@ -725,6 +773,8 @@ export class MicroDramaStage {
       const input = this.frameInputProvider();
       this.controls.enabled = input.manualCameraMode && !input.isPlaying;
       if (this.controls.enabled) {
+        this.currentCameraRoll = 0;
+        this.camera.up.set(0, 1, 0);
         this.controls.update();
       } else {
         this.applyTimelineFrame(input, 0.016);
@@ -798,6 +848,30 @@ export class MicroDramaStage {
 
     const speakerRig = this.rigs.get(activeBeat.speakerId);
     const lookTargetRig = this.rigs.get(activeBeat.lookAtCharacterId);
+    const beatElapsed = Math.max(0, input.time - activeBeat.startTime);
+    const endingTriggerTime = resolveEndingTriggerTime(
+      beats,
+      this.blueprint.endingEffect,
+    );
+    const isFrozen = endingTriggerTime !== null && input.time >= endingTriggerTime;
+
+    // Heightened bystander reactions when the speaker hits intense beats
+    const bystanderExpr: ExpressionType =
+      activeBeat.expression === 'mindblown' || activeBeat.expression === 'shocked'
+        ? 'shocked'
+        : activeBeat.expression === 'dumb'
+          ? 'deadpan'
+          : activeBeat.expression === 'angry'
+            ? 'sweating'
+            : 'neutral';
+    const bystanderTorsoLean =
+      activeBeat.expression === 'mindblown' || activeBeat.expression === 'shocked'
+        ? -0.09
+        : activeBeat.expression === 'dumb'
+          ? 0.06
+          : activeBeat.expression === 'angry'
+            ? -0.05
+            : 0;
 
     // Update each character rig
     for (const [charId, rig] of this.rigs.entries()) {
@@ -815,11 +889,17 @@ export class MicroDramaStage {
         dt,
         elapsed: input.time,
         isSpeaking: isSpeaker,
-        mouthOpen: input.mouthOpen,
-        expression: isSpeaker ? activeBeat.expression : 'neutral',
+        mouthOpen: isFrozen ? false : input.mouthOpen,
+        expression: isSpeaker ? activeBeat.expression : bystanderExpr,
         pose: isSpeaker ? activeBeat.pose : 'idle',
         lookAtWorldPos: lookWorld,
+        beatElapsed,
+        isFrozen,
       });
+
+      if (!isFrozen && !isSpeaker && Math.abs(bystanderTorsoLean) > 0.001) {
+        rig.torso.rotateX(bystanderTorsoLean);
+      }
     }
 
     // Update ambient background people (walkers, phone scrollers, bystanders)
@@ -833,10 +913,11 @@ export class MicroDramaStage {
         speed: npc.speed,
         phaseOffset: npc.phaseOffset,
         baseRotationY: npc.baseRotationY,
+        isFrozen,
       });
     }
 
-    // Smooth Cubic Ease-In-Out Camera Interpolation across beat duration
+    // Crisp Camera Interpolation + 9:16 wide auto-fit + dramatic_zoom whip ease-in + micro Dutch roll
     if (!input.manualCameraMode || input.isPlaying) {
       const targetRig = this.rigs.get(activeBeat.camera.targetCharacterId) ?? speakerRig;
       if (targetRig) {
@@ -846,38 +927,98 @@ export class MicroDramaStage {
           0,
           1,
         );
-        const eased = cubicEaseInOut(progress);
+        const isDramaticZoom = activeBeat.camera.shotType === 'dramatic_zoom';
+        const isWidePortrait =
+          activeBeat.camera.shotType === 'wide' && this.camera.aspect < 0.85;
+        const eased = isDramaticZoom
+          ? progress >= 1
+            ? 1
+            : 1 - Math.pow(2, -7 * progress)
+          : cubicEaseInOut(progress);
+
+        let minCharX = targetRig.root.position.x;
+        let maxCharX = targetRig.root.position.x;
+        let avgCharZ = targetRig.root.position.z;
+        if (isWidePortrait && this.rigs.size > 1) {
+          minCharX = Infinity;
+          maxCharX = -Infinity;
+          let sumZ = 0;
+          for (const r of this.rigs.values()) {
+            minCharX = Math.min(minCharX, r.root.position.x);
+            maxCharX = Math.max(maxCharX, r.root.position.x);
+            sumZ += r.root.position.z;
+          }
+          avgCharZ = sumZ / this.rigs.size;
+        }
+        const focusX = isWidePortrait
+          ? (minCharX + maxCharX) * 0.5
+          : targetRig.root.position.x;
+        const focusZ = isWidePortrait ? avgCharZ : targetRig.root.position.z;
+
+        // Pull wide shots back on vertical 9:16 so outer trio members + arms stay comfortably in frame
+        let wideMinZ = 0;
+        if (isWidePortrait) {
+          const halfSpan = Math.max(1.2, (maxCharX - minCharX) * 0.5 + 0.68);
+          const halfVFov = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
+          const tanHalfHFov = Math.max(0.2, Math.tan(halfVFov) * this.camera.aspect);
+          wideMinZ = Math.min(7.8, halfSpan / tanHalfHFov);
+        }
 
         _camStart.set(
-          targetRig.root.position.x + activeBeat.camera.startOffset.x,
-          activeBeat.camera.startOffset.y,
-          targetRig.root.position.z + activeBeat.camera.startOffset.z,
+          focusX + activeBeat.camera.startOffset.x,
+          isWidePortrait
+            ? Math.max(1.75, activeBeat.camera.startOffset.y)
+            : activeBeat.camera.startOffset.y,
+          focusZ + Math.max(activeBeat.camera.startOffset.z, wideMinZ),
         );
         _camEnd.set(
-          targetRig.root.position.x + activeBeat.camera.endOffset.x,
-          activeBeat.camera.endOffset.y,
-          targetRig.root.position.z + activeBeat.camera.endOffset.z,
+          focusX + activeBeat.camera.endOffset.x,
+          isWidePortrait
+            ? Math.max(1.68, activeBeat.camera.endOffset.y)
+            : activeBeat.camera.endOffset.y,
+          focusZ + Math.max(activeBeat.camera.endOffset.z, wideMinZ * 0.94),
         );
         _camPos.lerpVectors(_camStart, _camEnd, eased);
 
         const camDamp =
           this.snapCameraNextFrame || !input.isPlaying
             ? 1
-            : 1 - Math.exp(-9 * Math.max(dt, 0.016));
+            : 1 - Math.exp(-(isDramaticZoom ? 14 : 9) * Math.max(dt, 0.016));
         this.camera.position.lerp(_camPos, camDamp);
 
-        _desiredLook.set(
-          targetRig.root.position.x,
-          1.32,
-          targetRig.root.position.z,
-        );
+        _desiredLook.set(focusX, 1.32, focusZ);
         if (this.snapCameraNextFrame || _lookAtPos.lengthSq() === 0) {
           _lookAtPos.copy(_desiredLook);
         } else {
           _lookAtPos.lerp(_desiredLook, camDamp);
         }
+
+        const explicitTilt = activeBeat.dutchTiltDeg;
+        const altSign = activeBeat.beatIndex % 2 === 0 ? 1 : -1;
+        const dutchDeg =
+          typeof explicitTilt === 'number' && Number.isFinite(explicitTilt)
+            ? THREE.MathUtils.clamp(explicitTilt, -12, 12)
+            : isDramaticZoom
+              ? altSign * 6.5
+              : activeBeat.expression === 'mindblown' || activeBeat.expression === 'shocked'
+                ? altSign * 5.0
+                : activeBeat.expression === 'angry'
+                  ? altSign * 3.5
+                  : activeBeat.expression === 'dumb'
+                    ? altSign * -2.8
+                    : 0;
+        const targetRollRad = THREE.MathUtils.degToRad(dutchDeg);
+        this.currentCameraRoll =
+          this.snapCameraNextFrame || !input.isPlaying
+            ? targetRollRad
+            : THREE.MathUtils.lerp(this.currentCameraRoll, targetRollRad, camDamp);
+
         this.snapCameraNextFrame = false;
+        this.camera.up.set(0, 1, 0);
         this.camera.lookAt(_lookAtPos);
+        if (Math.abs(this.currentCameraRoll) > 0.0005) {
+          this.camera.rotateZ(this.currentCameraRoll);
+        }
       }
     }
   }

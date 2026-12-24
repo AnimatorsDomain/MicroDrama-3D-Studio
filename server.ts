@@ -5,7 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
-import { validateAndNormalizeBlueprint } from './src/engine/blueprintValidator.ts';
+import {
+  normalizeHookBanner,
+  validateAndNormalizeBlueprint,
+} from './src/engine/blueprintValidator.ts';
+import { runStage4QaPass } from './src/engine/qaAutoHeal.ts';
 import { listSkillSummaries, loadSkillsForTarget } from './src/engine/skillsLoader.ts';
 import {
   assignCastVoices,
@@ -14,7 +18,15 @@ import {
   DEFAULT_OPENAI_VOICE_POOL,
   type VoicePoolEntry,
 } from './src/engine/voiceAssignment.ts';
-import type { CharacterSpec, LockedVoiceProvider } from './src/types/drama.ts';
+import type {
+  CharacterSpec,
+  EndingEffectCardSpec,
+  EndingEffectPosition,
+  EndingEffectSpec,
+  ExpressionType,
+  LockedVoiceProvider,
+  MicroDramaBlueprint,
+} from './src/types/drama.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -325,6 +337,42 @@ function cleanTextForSpeech(text: string): string {
     .trim();
 }
 
+function resolveElevenLabsVoiceSettings(style: string): {
+  stability: number;
+  similarity_boost: number;
+  style: number;
+  use_speaker_boost: boolean;
+  speed: number;
+} {
+  const clampSpeed = (raw: number) => Math.min(1.2, Math.max(0.7, Number(raw.toFixed(2))));
+
+  if (/panic|angry|shock|scream|hype|narrator|frantic|fast/i.test(style)) {
+    return {
+      stability: 0.34,
+      similarity_boost: 0.78,
+      style: 0.44,
+      use_speaker_boost: true,
+      speed: clampSpeed(1.07),
+    };
+  }
+  if (/dumb|deadpan|confused|slow|whisper/i.test(style)) {
+    return {
+      stability: 0.48,
+      similarity_boost: 0.78,
+      style: 0.25,
+      use_speaker_boost: true,
+      speed: clampSpeed(0.96),
+    };
+  }
+  return {
+    stability: 0.5,
+    similarity_boost: 0.78,
+    style: 0.16,
+    use_speaker_boost: true,
+    speed: clampSpeed(1.0),
+  };
+}
+
 async function synthesizeElevenLabsClip(params: {
   apiKey: string;
   modelId: string;
@@ -334,7 +382,7 @@ async function synthesizeElevenLabsClip(params: {
 }): Promise<{ audioBase64: string; mimeType: string }> {
   const { apiKey, modelId, voiceId, transcript, style } = params;
   const cleanText = cleanTextForSpeech(transcript) || transcript;
-  const excited = /panic|angry|shock|loud|furious|scream|excited|laugh/i.test(style);
+  const voiceSettings = resolveElevenLabsVoiceSettings(style);
 
   const response = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
@@ -348,12 +396,7 @@ async function synthesizeElevenLabsClip(params: {
       body: JSON.stringify({
         text: cleanText,
         model_id: modelId,
-        voice_settings: {
-          stability: excited ? 0.38 : 0.5,
-          similarity_boost: 0.78,
-          style: excited ? 0.32 : 0.16,
-          use_speaker_boost: true,
-        },
+        voice_settings: voiceSettings,
       }),
       signal: AbortSignal.timeout(18_000),
     },
@@ -382,6 +425,8 @@ async function synthesizeOpenAiClip(params: {
   style: string;
 }): Promise<{ audioBase64: string; mimeType: string }> {
   const cleanText = cleanTextForSpeech(params.transcript) || params.transcript;
+  const delivery = params.style.trim() || 'snappy expressive';
+  const instructions = `Perform this like a fast-paced animated comedy YouTube Short with ${delivery} comedic delivery, sharp timing, and crisp contrast.`;
   const response = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST',
     headers: {
@@ -392,7 +437,7 @@ async function synthesizeOpenAiClip(params: {
       model: 'gpt-4o-mini-tts',
       voice: params.voiceId,
       input: cleanText,
-      instructions: params.style ? `Speak with ${params.style} delivery.` : undefined,
+      instructions,
       response_format: 'mp3',
     }),
     signal: AbortSignal.timeout(18_000),
@@ -460,6 +505,7 @@ const BLUEPRINT_SCHEMA = {
   type: 'object',
   properties: {
     title: { type: 'string' },
+    hookBanner: { type: 'string' },
     logline: { type: 'string' },
     environment: {
       type: 'object',
@@ -626,6 +672,20 @@ const BLUEPRINT_SCHEMA = {
             },
             required: ['shotType', 'startOffset', 'endOffset', 'targetCharacterId'],
           },
+          sfxCue: {
+            type: 'string',
+            enum: [
+              'vine_boom',
+              'record_scratch',
+              'pop',
+              'whoosh',
+              'boing',
+              'ding',
+              'bruh_buzz',
+            ],
+          },
+          dutchTiltDeg: { type: 'number' },
+          narratorTag: { type: 'boolean' },
         },
         required: [
           'beatIndex',
@@ -684,6 +744,7 @@ const BLUEPRINT_SCHEMA = {
               scale: { type: 'number' },
               tiltDeg: { type: 'number' },
               appearOffsetSec: { type: 'number' },
+              caption: { type: 'string' },
             },
             required: [
               'characterId',
@@ -701,6 +762,115 @@ const BLUEPRINT_SCHEMA = {
   },
   required: ['title', 'logline', 'environment', 'characters', 'beats'],
 };
+
+const HOOK_BANNER_STOPWORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+]);
+
+function buildFallbackHookBanner(title: string): string {
+  const cleaned = title
+    .replace(/["'“”‘’]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return 'WAIT FOR THE END';
+
+  let words = cleaned.split(' ').filter(Boolean);
+  if (
+    words.length >= 4 &&
+    (words[0].toLowerCase() === 'the' ||
+      words[0].toLowerCase() === 'a' ||
+      words[0].toLowerCase() === 'an')
+  ) {
+    words = words.slice(1);
+  }
+
+  if (words.length > 4) {
+    const compacted = words.filter((w, idx) => {
+      if (idx === 0) return true;
+      const lower = w.toLowerCase();
+      return lower !== 'the' && lower !== 'a' && lower !== 'an';
+    });
+    if (compacted.length >= 3) {
+      words = compacted;
+    }
+  }
+
+  words = words.slice(0, 4);
+  if (words.length === 4 && HOOK_BANNER_STOPWORDS.has(words[3].toLowerCase())) {
+    words = words.slice(0, 3);
+  }
+
+  while (words.length > 1 && words.join(' ').length > 36) {
+    words.pop();
+  }
+
+  const candidate = words.join(' ').toUpperCase();
+  return normalizeHookBanner(candidate) ?? 'WAIT FOR THE END';
+}
+
+function applyBlueprintAutoPolish(validated: MicroDramaBlueprint): MicroDramaBlueprint {
+  const qaBlueprint = runStage4QaPass(validated, []).blueprint;
+  const lastBeatIdx = Math.max(0, qaBlueprint.beats.length - 1);
+
+  const fallbackPositions: EndingEffectPosition[] = ['top_left', 'top_right', 'bottom_left'];
+  const fallbackExpressions: ExpressionType[] = ['shocked', 'mindblown', 'dumb'];
+  const fallbackCaptions = ['NO WAY', 'BRO...', 'HUH?!'];
+  const fallbackTilts = [-11, 9, -6];
+  const fallbackScales = [0.96, 0.98, 0.94];
+  const fallbackOffsets = [0.06, 0.22, 0.38];
+
+  const synthesizeReactionCards = (): EndingEffectCardSpec[] =>
+    qaBlueprint.characters.slice(0, 3).map((char, idx) => ({
+      characterId: char.id,
+      expression: fallbackExpressions[idx] ?? 'shocked',
+      position: fallbackPositions[idx] ?? 'top_left',
+      scale: fallbackScales[idx] ?? 0.96,
+      tiltDeg: fallbackTilts[idx] ?? 0,
+      appearOffsetSec: fallbackOffsets[idx] ?? Number((idx * 0.16).toFixed(2)),
+      caption: fallbackCaptions[idx] ?? 'NO WAY',
+    }));
+
+  let endingEffect: EndingEffectSpec | undefined = qaBlueprint.endingEffect;
+  if (!endingEffect) {
+    endingEffect = {
+      type: 'grayscale_shock_collage',
+      triggerBeatIndex: lastBeatIdx,
+      contrast: 1.38,
+      vignette: 0.66,
+      shakePx: 14,
+      reactionCards: synthesizeReactionCards(),
+    };
+  } else if (endingEffect.reactionCards.length === 0) {
+    endingEffect = {
+      ...endingEffect,
+      reactionCards: synthesizeReactionCards(),
+    };
+  }
+
+  const hookBanner =
+    normalizeHookBanner(qaBlueprint.hookBanner) ??
+    normalizeHookBanner(buildFallbackHookBanner(qaBlueprint.title)) ??
+    'WAIT FOR THE END';
+
+  return {
+    ...qaBlueprint,
+    endingEffect,
+    hookBanner,
+  };
+}
 
 async function startServer() {
   const app = express();
@@ -853,7 +1023,9 @@ Honor whatever custom scenario, setting, or characters the user requests while c
 - Keep EVERY spoken "transcript" crisp and fast (6 to 14 words max) so subtitles pop cleanly at 2-3 words at a time.
 - Every beat's "transcript" MUST contain ONLY verbatim spoken words (no speaker name prefix, no stage directions).
 - Use the full expressive range of expressions (neutral, shocked, angry, smug, sad, sweating, dumb, laugh, deadpan, mindblown, cry, wink) and poses (idle, hands_on_head, pointing, holding_phone, crossed_arms, slumped, wave, shrug, facepalm, celebrate, think).
-- ALWAYS include "endingEffect" with type "grayscale_shock_collage" triggered on the final beat (triggerBeatIndex = last beat index) with 2-3 tilted reactionCards using valid characterId values matching the active skills.
+- Optionally include per-beat "sfxCue" (vine_boom|record_scratch|pop|whoosh|boing|ding|bruh_buzz), subtle "dutchTiltDeg" (-12..12), and "narratorTag": true on sarcastic 1st-person narrator punch-ins.
+- Include top-level "hookBanner": a short 2-5 word ALL-CAPS Shorts hook banner (max 36 chars, e.g. "$100K SILENT HALLWAY", "$500 GOLDEN DONUT", "DON'T TOUCH THAT DOOR").
+- ALWAYS include "endingEffect" with type "grayscale_shock_collage" triggered on the final beat (triggerBeatIndex = last beat index) with 2-3 tilted reactionCards using valid characterId values and punchy 1-2 word uppercase "caption" quips (e.g. "NO WAY", "BRO...", "HUH?!", "OH NO").
 Staging & Camera Rules (CRITICAL):
 - Characters stand at y=0 within x/z in [-2.6, 2.6] and at least 1.4 units apart, facing each other toward +Z camera (rotationY between -0.9 and +0.9 rad).
 - Place 4 to 7 room props near walls/corners (z around -3.6 or x around +/-3.6) so center stage stays clear.
@@ -952,6 +1124,7 @@ Staging & Camera Rules (CRITICAL):
 Return STRICT JSON matching this top-level shape (no markdown):
 {
   "title": string,
+  "hookBanner"?: string (short 2-5 word uppercase Shorts hook banner, max 36 chars, e.g. "$100K SILENT HALLWAY"),
   "logline": string,
   "environment": {
     "roomType": "classroom"|"hallway"|"bedroom"|"cafe"|"street",
@@ -961,8 +1134,8 @@ Return STRICT JSON matching this top-level shape (no markdown):
     "props": [{ "id": string, "type": "desk"|"locker"|"bed"|"chair"|"table"|"door"|"phone"|"plant", "position": {"x":number,"y":0,"z":number}, "rotationY": number, "dimensions": {"width":number,"height":number,"depth":number} }]
   },
   "characters": [{ "id": string, "name": string, "voiceName": "Puck"|"Kore"|"Aoede"|"Fenrir"|"Charon"|"Zephyr", "skinColor":"#hex","shirtColor":"#hex","pantsColor":"#hex","hairColor":"#hex","hairStyle":"blocky_short"|"ponytail"|"spiky"|"bob","position":{"x":number,"y":0,"z":number},"rotationY":number }],
-  "beats": [{ "beatIndex": number, "speakerId": string, "transcript": string, "deliveryStyle": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "pose": "idle"|"hands_on_head"|"pointing"|"holding_phone"|"crossed_arms"|"slumped"|"wave"|"shrug"|"facepalm"|"celebrate"|"think", "lookAtCharacterId": string, "camera": { "shotType": "wide"|"medium"|"closeup"|"over_the_shoulder"|"dramatic_zoom", "startOffset":{"x":number,"y":number,"z":number}, "endOffset":{"x":number,"y":number,"z":number}, "targetCharacterId": string } }],
-  "endingEffect": { "type": "grayscale_shock_collage", "triggerBeatIndex": number, "contrast": number, "vignette": number, "shakePx": number, "reactionCards": [{ "characterId": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "position": "top_left"|"top_right"|"bottom_left"|"bottom_right"|"mid_left"|"mid_right", "scale": number, "tiltDeg": number, "appearOffsetSec": number }] } (optional)
+  "beats": [{ "beatIndex": number, "speakerId": string, "transcript": string, "deliveryStyle": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "pose": "idle"|"hands_on_head"|"pointing"|"holding_phone"|"crossed_arms"|"slumped"|"wave"|"shrug"|"facepalm"|"celebrate"|"think", "lookAtCharacterId": string, "sfxCue"?: "vine_boom"|"record_scratch"|"pop"|"whoosh"|"boing"|"ding"|"bruh_buzz", "dutchTiltDeg"?: number (-12..12), "narratorTag"?: boolean, "camera": { "shotType": "wide"|"medium"|"closeup"|"over_the_shoulder"|"dramatic_zoom", "startOffset":{"x":number,"y":number,"z":number}, "endOffset":{"x":number,"y":number,"z":number}, "targetCharacterId": string } }],
+  "endingEffect": { "type": "grayscale_shock_collage", "triggerBeatIndex": number, "contrast": number, "vignette": number, "shakePx": number, "reactionCards": [{ "characterId": string, "expression": "neutral"|"shocked"|"angry"|"smug"|"sad"|"sweating"|"dumb"|"laugh"|"deadpan"|"mindblown"|"cry"|"wink", "position": "top_left"|"top_right"|"bottom_left"|"bottom_right"|"mid_left"|"mid_right", "scale": number, "tiltDeg": number, "appearOffsetSec": number, "caption"?: string (1-2 word uppercase quip, max 18 chars) }] } (optional)
 }`;
         rawText = await withExponentialBackoff(() =>
           withTimeout(
@@ -970,7 +1143,7 @@ Return STRICT JSON matching this top-level shape (no markdown):
               apiKey: keys.openaiKey!,
               model: keys.openaiModel,
               systemInstruction: jsonPrompt,
-              userText: `Create a 60-second 3D micro-drama blueprint for:\n\n${prompt}`,
+              userText: `Create a snappy @JakessWorld-style 3D vertical comedy Short blueprint for:\n\n${prompt}`,
             }),
             28_000,
             'Stage 1 OpenAI Blueprint generation',
@@ -983,7 +1156,8 @@ Return STRICT JSON matching this top-level shape (no markdown):
       }
 
       const parsed = JSON.parse(rawText);
-      const blueprint = validateAndNormalizeBlueprint(parsed);
+      const validated = validateAndNormalizeBlueprint(parsed);
+      const blueprint = applyBlueprintAutoPolish(validated);
       res.json({ blueprint, provider: backend, model: usedModelLabel });
     } catch (err) {
       const status = getErrorStatus(err);
@@ -1177,6 +1351,7 @@ Return STRICT JSON matching this top-level shape (no markdown):
       const payloadText = blueprint
         ? JSON.stringify({
             title: blueprint.title,
+            hookBanner: blueprint.hookBanner,
             logline: blueprint.logline,
             roomType: blueprint.environment?.roomType,
             characters: blueprint.characters?.map((c: { name: string }) => c.name),
@@ -1193,12 +1368,18 @@ Return STRICT JSON matching this top-level shape (no markdown):
                 transcript: string;
                 expression: string;
                 pose?: string;
+                sfxCue?: string;
+                dutchTiltDeg?: number;
+                narratorTag?: boolean;
                 camera?: { shotType: string };
               }) => ({
                 speakerId: b.speakerId,
                 transcript: b.transcript,
                 expression: b.expression,
                 pose: b.pose,
+                sfxCue: b.sfxCue,
+                dutchTiltDeg: b.dutchTiltDeg,
+                narratorTag: b.narratorTag,
                 shotType: b.camera?.shotType,
               }),
             ),
@@ -1476,7 +1657,7 @@ Return strict JSON:
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
       const baseChatInstruction = `You are the Story & Camera Director (Co-Director) inside MicroDrama 3D Studio.
-Help the user sharpen fast-paced @JakessWorld-style vertical 3D comedy Shorts: tighten 0-2s hooks, escalate trio comedy twists, pick punchy expressions/poses (including dumb, laugh, deadpan, mindblown, cry, wink and wave, shrug, facepalm, celebrate, think), plan grayscale_shock_collage endings, and craft ready-to-shoot prompts.
+Help the user sharpen fast-paced @JakessWorld-style vertical 3D comedy Shorts: tighten 0-2s hooks, alternate sarcastic narratorTag punch-ins with trio comebacks, pick punchy expressions/poses (including dumb, laugh, deadpan, mindblown, cry, wink and wave, shrug, facepalm, celebrate, think), suggest sfxCue markers (vine_boom, record_scratch, pop, whoosh, boing, ding, bruh_buzz) and subtle dutchTiltDeg (-12..12), plan grayscale_shock_collage endings with 1-2 word polaroid caption quips, and craft ready-to-shoot prompts.
 Context: Current prompt="${currentPrompt}" | Active project="${currentBlueprintTitle}".
 Keep responses concise, practical, and creative. When offering a revised story prompt, include it clearly inside quotes so the user can apply it.`;
       const systemInstruction = buildSkillFirstInstruction('codirector', baseChatInstruction);
@@ -1569,9 +1750,28 @@ Keep responses concise, practical, and creative. When offering a revised story p
       const keys = resolveRequestKeys(req);
       const backend = chooseLlmBackend(keys);
       const polishInstruction = buildSkillFirstInstruction(
-        'codirector',
-        'Rewrite the user idea into a funny, high-stakes 2-sentence @JakessWorld-style vertical 3D comedy Short prompt with a clear setting (classroom, hallway, bedroom, cafe, or street), the permanent trio dynamic (normal straight man, slightly dumb wingman, absolute dimwit—or the user’s exact cast), escalating absurdity, and a punchline twist ready for a grayscale shock-collage ending. Output only the rewritten prompt.',
+        'blueprint',
+        `Transform ANY short prompt or rough idea (even 1-5 words) into a razor-sharp @JakessWorld 3-character escalating Shorts pitch in 2-3 vivid sentences (plain text only, no markdown, no surrounding quotes):
+- Setting & Cast: Anchor it in a valid stage room (classroom, hallway, bedroom, cafe, or street) matching the user's idea, featuring a 3-character comedy trio (straight-man narrator Leo, overconfident wingman Max, and chaos dimwit Kevin—or the user's exact named cast).
+- Escalation Arc:
+  1) Absurd 0-2s high-stakes rule, prize, or strict challenge.
+  2) Overconfident wingman pitches a smugly wrong loophole or bad idea.
+  3) Dimwit enthusiastically causes an instant disaster (and doubles down).
+  4) Beat-1 callback punchline ready for a grayscale shock-collage freeze ending.
+Output ONLY the rewritten pitch.`,
       );
+      const userPrompt = `Transform this idea into a razor-sharp @JakessWorld 3-character escalating Shorts pitch:\n\n${prompt}`;
+      const cleanPolishedPrompt = (raw: string): string => {
+        let out = raw.trim();
+        if (
+          out.length >= 2 &&
+          ((out.startsWith('"') && out.endsWith('"') && out.indexOf('"', 1) === out.length - 1) ||
+            (out.startsWith("'") && out.endsWith("'") && out.indexOf("'", 1) === out.length - 1))
+        ) {
+          out = out.slice(1, -1).trim();
+        }
+        return out || prompt;
+      };
 
       if (backend === 'openai') {
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -1584,7 +1784,7 @@ Keep responses concise, practical, and creative. When offering a revised story p
             model: keys.openaiModel,
             messages: [
               { role: 'system', content: polishInstruction },
-              { role: 'user', content: prompt },
+              { role: 'user', content: userPrompt },
             ],
           }),
           signal: AbortSignal.timeout(18_000),
@@ -1596,7 +1796,7 @@ Keep responses concise, practical, and creative. When offering a revised story p
         const json = (await response.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
         };
-        res.json({ prompt: (json.choices?.[0]?.message?.content || prompt).trim() });
+        res.json({ prompt: cleanPolishedPrompt(json.choices?.[0]?.message?.content || '') });
         return;
       }
 
@@ -1606,18 +1806,18 @@ Keep responses concise, practical, and creative. When offering a revised story p
           ai.interactions.create({
             model: 'gemini-3.5-flash-lite',
             system_instruction: polishInstruction,
-            input: prompt,
+            input: userPrompt,
             store: false,
           }),
           18_000,
           'Prompt polish',
         );
-        res.json({ prompt: (interaction.output_text || prompt).trim() });
+        res.json({ prompt: cleanPolishedPrompt(interaction.output_text || '') });
       } catch {
         const genRes = await withTimeout(
           audioAi.models.generateContent({
             model: 'gemini-3-flash-preview',
-            contents: prompt,
+            contents: userPrompt,
             config: {
               systemInstruction: polishInstruction,
               thinkingConfig: { thinkingBudget: 0 },
@@ -1626,7 +1826,7 @@ Keep responses concise, practical, and creative. When offering a revised story p
           12_000,
           'Prompt polish fallback',
         );
-        res.json({ prompt: (genRes.text || prompt).trim() });
+        res.json({ prompt: cleanPolishedPrompt(genRes.text || '') });
       }
     } catch (err) {
       const status = getErrorStatus(err);

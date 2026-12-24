@@ -4,6 +4,12 @@ import {
   computeFallbackDuration,
   ensurePlayableAudioBytes,
 } from '../engine/wavUtils';
+import {
+  softLimitSample,
+  synthesizeComedyBgmPcm,
+  synthesizeSfxPcm,
+  type SfxTimelineEvent,
+} from './sfxSynth';
 
 export class StudioAudioEngine {
   private ctx: AudioContext | null = null;
@@ -166,13 +172,16 @@ export class StudioAudioEngine {
   }
 
   /**
-   * Mixes all synthesized beat AudioBuffers offline into a single stereo AudioBuffer
-   * in milliseconds for sample-accurate, zero-lag MP4 audio encoding.
+   * Mixes all synthesized beat AudioBuffers (plus optional procedural SFX events
+   * and sneaky comedy BGM with freeze-frame cutoff) offline into a single stereo
+   * AudioBuffer for sample-accurate, zero-lag MP4 audio encoding.
    */
   public async renderOfflineMix(
     beats: BeatSpec[],
     totalDuration: number,
     sampleRate = 48000,
+    sfxEvents?: SfxTimelineEvent[],
+    options?: { bgmEnabled?: boolean; bgmCutTime?: number | null },
   ): Promise<AudioBuffer> {
     const safeDuration = Math.max(0.5, totalDuration);
     const frameCount = Math.max(1, Math.ceil(safeDuration * sampleRate));
@@ -182,16 +191,97 @@ export class StudioAudioEngine {
         .webkitOfflineAudioContext;
     const offline = new OfflineCtx(2, frameCount, sampleRate);
 
+    const hasSfx = Array.isArray(sfxEvents) && sfxEvents.length > 0;
+    const hasBgm = Boolean(options?.bgmEnabled);
+    const hasExtras = hasSfx || hasBgm;
+    let mixTarget: AudioNode = offline.destination;
+
+    if (hasExtras) {
+      const masterGain = offline.createGain();
+      masterGain.gain.value = 0.82;
+      if (typeof offline.createDynamicsCompressor === 'function') {
+        const compressor = offline.createDynamicsCompressor();
+        compressor.threshold.value = -6;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 8;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.12;
+        masterGain.connect(compressor);
+        compressor.connect(offline.destination);
+      } else {
+        masterGain.connect(offline.destination);
+      }
+      mixTarget = masterGain;
+    }
+
     for (const beat of beats) {
       const buffer = this.beatBuffers.get(beat.beatIndex);
       if (!buffer) continue;
       const src = offline.createBufferSource();
       src.buffer = buffer;
-      src.connect(offline.destination);
+      src.connect(mixTarget);
       src.start(Math.max(0, beat.startTime));
     }
 
-    return offline.startRendering();
+    if (hasBgm) {
+      const bgmPcm = synthesizeComedyBgmPcm(
+        safeDuration,
+        options?.bgmCutTime ?? null,
+        sampleRate,
+      );
+      if (bgmPcm.length > 0) {
+        const bgmBuffer = offline.createBuffer(1, bgmPcm.length, sampleRate);
+        bgmBuffer.getChannelData(0).set(bgmPcm);
+        const bgmSrc = offline.createBufferSource();
+        bgmSrc.buffer = bgmBuffer;
+        const bgmGain = offline.createGain();
+        bgmGain.gain.value = 1.0;
+        bgmSrc.connect(bgmGain);
+        bgmGain.connect(mixTarget);
+        bgmSrc.start(0);
+      }
+    }
+
+    if (hasSfx && sfxEvents) {
+      const sfxBufferCache = new Map<SfxTimelineEvent['cue'], AudioBuffer>();
+      for (const event of sfxEvents) {
+        if (!event || !Number.isFinite(event.time) || !Number.isFinite(event.gain)) continue;
+        const startTime = Math.max(0, event.time);
+        const gainVal = Math.max(0, Math.min(1, event.gain));
+        if (gainVal <= 0 || startTime >= safeDuration) continue;
+
+        let sfxBuffer = sfxBufferCache.get(event.cue);
+        if (!sfxBuffer) {
+          try {
+            const pcm = synthesizeSfxPcm(event.cue, sampleRate);
+            sfxBuffer = offline.createBuffer(1, pcm.length, sampleRate);
+            sfxBuffer.getChannelData(0).set(pcm);
+            sfxBufferCache.set(event.cue, sfxBuffer);
+          } catch {
+            continue;
+          }
+        }
+
+        const src = offline.createBufferSource();
+        src.buffer = sfxBuffer;
+        const sfxGain = offline.createGain();
+        sfxGain.gain.value = gainVal;
+        src.connect(sfxGain);
+        sfxGain.connect(mixTarget);
+        src.start(startTime);
+      }
+    }
+
+    const rendered = await offline.startRendering();
+    if (hasExtras) {
+      for (let ch = 0; ch < rendered.numberOfChannels; ch++) {
+        const data = rendered.getChannelData(ch);
+        for (let i = 0; i < data.length; i++) {
+          data[i] = softLimitSample(data[i]);
+        }
+      }
+    }
+    return rendered;
   }
 
   public dispose(): void {

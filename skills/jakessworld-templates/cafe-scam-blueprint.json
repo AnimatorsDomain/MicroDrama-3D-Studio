@@ -1,0 +1,501 @@
+{
+  "title": "The $500 Golden Donut Scam",
+  "hookBanner": "$500 GOLDEN DONUT",
+  "logline": "Someone swipes Leo's $500 collector donut at a trendy cafe\u2014and Max and Kevin's \"refund fix\" leaves them broke and washing dishes.",
+  "environment": {
+    "roomType": "cafe",
+    "wallColor": "#fef3c7",
+    "floorColor": "#78350f",
+    "lightingMood": "golden_hour",
+    "props": [
+      {
+        "id": "cafe_table_back",
+        "type": "table",
+        "position": {
+          "x": -2.4,
+          "y": 0,
+          "z": -3.4
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.3,
+          "height": 0.76,
+          "depth": 1.3
+        }
+      },
+      {
+        "id": "cafe_chair_1",
+        "type": "chair",
+        "position": {
+          "x": -3.45,
+          "y": 0,
+          "z": -3.4
+        },
+        "rotationY": 1.57,
+        "dimensions": {
+          "width": 0.55,
+          "height": 0.9,
+          "depth": 0.55
+        }
+      },
+      {
+        "id": "cafe_door",
+        "type": "door",
+        "position": {
+          "x": 0.0,
+          "y": 0,
+          "z": -3.7
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.1,
+          "height": 2.3,
+          "depth": 0.2
+        }
+      },
+      {
+        "id": "cafe_table_right",
+        "type": "table",
+        "position": {
+          "x": 2.8,
+          "y": 0,
+          "z": -3.35
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 1.3,
+          "height": 0.76,
+          "depth": 1.3
+        }
+      },
+      {
+        "id": "cafe_plant",
+        "type": "plant",
+        "position": {
+          "x": 3.55,
+          "y": 0,
+          "z": -2.1
+        },
+        "rotationY": 0,
+        "dimensions": {
+          "width": 0.55,
+          "height": 1.25,
+          "depth": 0.55
+        }
+      },
+      {
+        "id": "cafe_counter_desk",
+        "type": "desk",
+        "position": {
+          "x": -3.55,
+          "y": 0,
+          "z": -1.6
+        },
+        "rotationY": 1.57,
+        "dimensions": {
+          "width": 1.4,
+          "height": 0.78,
+          "depth": 0.8
+        }
+      }
+    ]
+  },
+  "characters": [
+    {
+      "id": "leo",
+      "name": "Leo",
+      "voiceName": "Fenrir",
+      "skinColor": "#f1c27d",
+      "shirtColor": "#10b981",
+      "pantsColor": "#1e293b",
+      "hairColor": "#5c3a21",
+      "hairStyle": "blocky_short",
+      "position": {
+        "x": 0.0,
+        "y": 0,
+        "z": 0.0
+      },
+      "rotationY": 0.05
+    },
+    {
+      "id": "max",
+      "name": "Max",
+      "voiceName": "Charon",
+      "skinColor": "#f5cba7",
+      "shirtColor": "#2563eb",
+      "pantsColor": "#334155",
+      "hairColor": "#18181b",
+      "hairStyle": "blocky_short",
+      "position": {
+        "x": 1.65,
+        "y": 0,
+        "z": 0.25
+      },
+      "rotationY": -0.42
+    },
+    {
+      "id": "kevin",
+      "name": "Kevin",
+      "voiceName": "Puck",
+      "skinColor": "#e0ac69",
+      "shirtColor": "#f97316",
+      "pantsColor": "#1d4ed8",
+      "hairColor": "#facc15",
+      "hairStyle": "spiky",
+      "position": {
+        "x": -1.65,
+        "y": 0,
+        "z": 0.25
+      },
+      "rotationY": 0.42
+    }
+  ],
+  "beats": [
+    {
+      "beatIndex": 0,
+      "speakerId": "leo",
+      "transcript": "Somebody stole my five-hundred-dollar limited donut straight off this table!",
+      "deliveryStyle": "urgent furious hook narrator",
+      "expression": "shocked",
+      "pose": "pointing",
+      "lookAtCharacterId": "max",
+      "sfxCue": "vine_boom",
+      "dutchTiltDeg": 0,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": 0.3,
+          "y": 1.94,
+          "z": 5.15
+        },
+        "endOffset": {
+          "x": -0.2,
+          "y": 1.88,
+          "z": 4.8
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 0.0,
+      "endTime": 4.94,
+      "duration": 4.94
+    },
+    {
+      "beatIndex": 1,
+      "speakerId": "max",
+      "transcript": "Bro, calm down, it was literally just sitting there unguarded.",
+      "deliveryStyle": "smug defensive shrug",
+      "expression": "smug",
+      "pose": "shrug",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "ding",
+      "dutchTiltDeg": 3,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": -0.38,
+          "y": 1.64,
+          "z": 3.3
+        },
+        "endOffset": {
+          "x": -0.18,
+          "y": 1.58,
+          "z": 2.95
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 5.06,
+      "endTime": 9.09,
+      "duration": 4.03
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "kevin",
+      "transcript": "Good news, I trapped the donut thief inside my stomach!",
+      "deliveryStyle": "cheerful oblivious pride",
+      "expression": "laugh",
+      "pose": "celebrate",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "boing",
+      "dutchTiltDeg": -5,
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": {
+          "x": 0.85,
+          "y": 1.66,
+          "z": 3.15
+        },
+        "endOffset": {
+          "x": 0.62,
+          "y": 1.6,
+          "z": 2.84
+        },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 9.21,
+      "endTime": 12.785,
+      "duration": 3.575
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "leo",
+      "transcript": "Kevin, you have pink glaze on literally your entire forehead.",
+      "deliveryStyle": "flat exhausted deadpan",
+      "expression": "deadpan",
+      "pose": "crossed_arms",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "bruh_buzz",
+      "dutchTiltDeg": 0,
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": {
+          "x": 0.18,
+          "y": 1.56,
+          "z": 2.75
+        },
+        "endOffset": {
+          "x": 0.05,
+          "y": 1.53,
+          "z": 2.48
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 12.905,
+      "endTime": 16.87,
+      "duration": 3.965
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "max",
+      "transcript": "Wait, I can swap it with a plain bagel and spray-paint gold.",
+      "deliveryStyle": "cocky terrible genius pitch",
+      "expression": "wink",
+      "pose": "think",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "ding",
+      "dutchTiltDeg": 5,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": -0.4,
+          "y": 1.62,
+          "z": 3.25
+        },
+        "endOffset": {
+          "x": -0.2,
+          "y": 1.58,
+          "z": 2.9
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 16.99,
+      "endTime": 20.89,
+      "duration": 3.9
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "leo",
+      "transcript": "No! The cafe owner checks every single pastry under a scanner!",
+      "deliveryStyle": "panicked exasperated snap",
+      "expression": "angry",
+      "pose": "facepalm",
+      "lookAtCharacterId": "max",
+      "sfxCue": "bruh_buzz",
+      "dutchTiltDeg": -7,
+      "camera": {
+        "shotType": "closeup",
+        "startOffset": {
+          "x": -0.18,
+          "y": 1.56,
+          "z": 2.72
+        },
+        "endOffset": {
+          "x": -0.04,
+          "y": 1.53,
+          "z": 2.46
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 21.01,
+      "endTime": 25.04,
+      "duration": 4.03
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "kevin",
+      "transcript": "Relax, I ordered a fake refund using Leo's unlocked phone!",
+      "deliveryStyle": "bouncy helpful chaos",
+      "expression": "dumb",
+      "pose": "holding_phone",
+      "lookAtCharacterId": "leo",
+      "sfxCue": "pop",
+      "dutchTiltDeg": 4,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": -0.28,
+          "y": 1.92,
+          "z": 5.1
+        },
+        "endOffset": {
+          "x": 0.2,
+          "y": 1.86,
+          "z": 4.75
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 25.16,
+      "endTime": 28.93,
+      "duration": 3.77
+    },
+    {
+      "beatIndex": 7,
+      "speakerId": "max",
+      "transcript": "Dude, you didn't refund it, you just tipped them five hundred!",
+      "deliveryStyle": "fast sweating realization",
+      "expression": "sweating",
+      "pose": "pointing",
+      "lookAtCharacterId": "kevin",
+      "sfxCue": "whoosh",
+      "dutchTiltDeg": 7,
+      "camera": {
+        "shotType": "over_the_shoulder",
+        "startOffset": {
+          "x": -0.88,
+          "y": 1.66,
+          "z": 3.15
+        },
+        "endOffset": {
+          "x": -0.62,
+          "y": 1.6,
+          "z": 2.82
+        },
+        "targetCharacterId": "max"
+      },
+      "startTime": 29.05,
+      "endTime": 33.08,
+      "duration": 4.03
+    },
+    {
+      "beatIndex": 8,
+      "speakerId": "leo",
+      "transcript": "That's when Max remembered whose card was linked to my app.",
+      "deliveryStyle": "dry icy narrator punch-in",
+      "expression": "mindblown",
+      "pose": "hands_on_head",
+      "lookAtCharacterId": "max",
+      "sfxCue": "vine_boom",
+      "dutchTiltDeg": -9,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "dramatic_zoom",
+        "startOffset": {
+          "x": 0.18,
+          "y": 1.62,
+          "z": 3.75
+        },
+        "endOffset": {
+          "x": 0.04,
+          "y": 1.54,
+          "z": 2.46
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 33.2,
+      "endTime": 37.035,
+      "duration": 3.835
+    },
+    {
+      "beatIndex": 9,
+      "speakerId": "kevin",
+      "transcript": "Don't worry, I bought a second donut so we call it even!",
+      "deliveryStyle": "pure proud dimwit joy",
+      "expression": "wink",
+      "pose": "wave",
+      "lookAtCharacterId": "max",
+      "sfxCue": "boing",
+      "dutchTiltDeg": 8,
+      "camera": {
+        "shotType": "medium",
+        "startOffset": {
+          "x": 0.4,
+          "y": 1.64,
+          "z": 3.3
+        },
+        "endOffset": {
+          "x": 0.18,
+          "y": 1.58,
+          "z": 2.92
+        },
+        "targetCharacterId": "kevin"
+      },
+      "startTime": 37.155,
+      "endTime": 40.795,
+      "duration": 3.64
+    },
+    {
+      "beatIndex": 10,
+      "speakerId": "leo",
+      "transcript": "And that's how I traded my golden donut for lifetime dish duty.",
+      "deliveryStyle": "dramatic deadpan narrator twist",
+      "expression": "cry",
+      "pose": "slumped",
+      "lookAtCharacterId": "kevin",
+      "dutchTiltDeg": 0,
+      "narratorTag": true,
+      "camera": {
+        "shotType": "wide",
+        "startOffset": {
+          "x": 0.0,
+          "y": 1.92,
+          "z": 5.05
+        },
+        "endOffset": {
+          "x": 0.0,
+          "y": 1.86,
+          "z": 4.65
+        },
+        "targetCharacterId": "leo"
+      },
+      "startTime": 40.915,
+      "endTime": 45.01,
+      "duration": 4.095
+    }
+  ],
+  "endingEffect": {
+    "type": "grayscale_shock_collage",
+    "triggerBeatIndex": 10,
+    "contrast": 1.4,
+    "vignette": 0.68,
+    "shakePx": 15,
+    "reactionCards": [
+      {
+        "characterId": "leo",
+        "expression": "cry",
+        "caption": "MY CASH!",
+        "position": "top_left",
+        "scale": 1.0,
+        "tiltDeg": -9,
+        "appearOffsetSec": 0.06
+      },
+      {
+        "characterId": "max",
+        "expression": "sweating",
+        "caption": "MY BAD?",
+        "position": "top_right",
+        "scale": 0.98,
+        "tiltDeg": 8,
+        "appearOffsetSec": 0.22
+      },
+      {
+        "characterId": "kevin",
+        "expression": "laugh",
+        "caption": "YUM!",
+        "position": "mid_right",
+        "scale": 0.95,
+        "tiltDeg": -6,
+        "appearOffsetSec": 0.38
+      }
+    ]
+  }
+}

@@ -178,7 +178,8 @@ test('buildExportFileName sanitizes custom names and enforces .mp4 extension', (
 
 test('getBeatStateAtTime and computeMouthOpenAtFrame stay synced with audio frames', () => {
   const demo = createDemoBlueprint();
-  const pauseState = getBeatStateAtTime(demo.beats, demo.beats[0].endTime + 0.15);
+  const midGap = (demo.beats[0].endTime + demo.beats[1].startTime) / 2;
+  const pauseState = getBeatStateAtTime(demo.beats, midGap);
   assert.equal(pauseState.isInPause, true);
 
   const sampleRate = 48000;
@@ -546,5 +547,307 @@ test('skillsLoader strips frontmatter, sorts by priority, filters targets, and f
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+import { ALL_SFX_CUES } from '../types/drama';
+import { getActiveCaptionChunkState } from './captionChunks';
+import { DRAMATIC_PAUSE_SECONDS, FAST_CUT_PAUSE_SECONDS } from './wavUtils';
+
+test('FAST_CUT_PAUSE_SECONDS is 0.12s while DRAMATIC_PAUSE_SECONDS stays 0.35s', () => {
+  assert.equal(DRAMATIC_PAUSE_SECONDS, 0.35);
+  assert.equal(FAST_CUT_PAUSE_SECONDS, 0.12);
+  const demo = createDemoBlueprint();
+  const fast = lockBeatTimings(demo.beats.slice(0, 2), [2.0, 2.0], FAST_CUT_PAUSE_SECONDS);
+  assert.equal(fast.beats[0].endTime, 2.0);
+  assert.equal(fast.beats[1].startTime, 2.12);
+});
+
+test('getActiveCaptionChunkState mirrors getActiveCaptionChunk with semantic highlights and word timing', () => {
+  const demo = createDemoBlueprint();
+  const beat = {
+    ...demo.beats[0],
+    startTime: 0,
+    endTime: 3.0,
+    transcript: 'We win $10,000! WAIT NO!',
+  };
+
+  assert.equal(getActiveCaptionChunkState(beat, 0.5, true), null);
+
+  const early = getActiveCaptionChunkState(beat, 0.15, false);
+  assert.ok(early);
+  assert.equal(early.text, getActiveCaptionChunk(beat, 0.15, false));
+  assert.equal(early.chunkIndex, 0);
+  assert.ok(early.chunkAgeSec >= 0);
+  assert.ok(early.activeWordIndex >= 0 && early.activeWordIndex < early.words.length);
+
+  const late = getActiveCaptionChunkState(beat, 2.85, false);
+  assert.ok(late);
+  assert.equal(late.text, getActiveCaptionChunk(beat, 2.85, false));
+  assert.equal(late.activeWordIndex, late.words.length - 1);
+
+  const allWords = [
+    ...(early?.words ?? []),
+    ...(late?.words ?? []),
+  ];
+  const byText = new Map(allWords.map((w) => [w.text, w.highlight]));
+  assert.equal(byText.get('We'), 'normal');
+  assert.equal(byText.get('$10,000!'), 'money');
+  assert.equal(byText.get('WAIT'), 'panic');
+  assert.equal(byText.get('NO!'), 'panic');
+
+  const emphasisBeat = {
+    ...demo.beats[0],
+    startTime: 0,
+    endTime: 2.0,
+    transcript: 'Literally genius plan.',
+  };
+  const emphState = getActiveCaptionChunkState(emphasisBeat, 0.5, false);
+  assert.ok(emphState);
+  assert.equal(emphState.words[0].highlight, 'emphasis');
+  assert.equal(emphState.words[1].highlight, 'emphasis');
+});
+
+test('validator and QA auto-heal normalize sfxCue, dutchTiltDeg, narratorTag, and reaction card captions', () => {
+  assert.equal(ALL_SFX_CUES.length, 7);
+
+  const bp = validateAndNormalizeBlueprint({
+    characters: [
+      { id: 'leo', name: 'Leo', position: { x: 0, y: 0, z: -0.35 } },
+      { id: 'kevin', name: 'Kevin', position: { x: -1.45, y: 0, z: 0.1 } },
+    ],
+    beats: [
+      {
+        speakerId: 'leo',
+        transcript: 'Do not touch it.',
+        sfxCue: 'vine_boom',
+        dutchTiltDeg: -25,
+        narratorTag: true,
+      },
+      {
+        speakerId: 'kevin',
+        transcript: 'Oops I touched it!',
+        sfxCue: 'not_a_real_sfx',
+        dutchTiltDeg: 40,
+        narratorTag: 'yes',
+      },
+    ],
+    endingEffect: {
+      type: 'grayscale_shock_collage',
+      triggerBeatIndex: 1,
+      reactionCards: [
+        {
+          characterId: 'leo',
+          expression: 'cry',
+          position: 'top_left',
+          scale: 1,
+          tiltDeg: -8,
+          appearOffsetSec: 0.1,
+          caption: '  no   way bro this is way too long  ',
+        },
+        {
+          characterId: 'kevin',
+          expression: 'dumb',
+          position: 'top_right',
+          scale: 1,
+          tiltDeg: 8,
+          appearOffsetSec: 0.2,
+          caption: '   ',
+        },
+      ],
+    },
+  });
+
+  assert.equal(bp.beats[0].sfxCue, 'vine_boom');
+  assert.equal(bp.beats[0].dutchTiltDeg, -12);
+  assert.equal(bp.beats[0].narratorTag, true);
+  assert.equal(bp.beats[1].sfxCue, undefined);
+  assert.equal(bp.beats[1].dutchTiltDeg, 12);
+  assert.equal(bp.beats[1].narratorTag, undefined);
+  assert.equal(bp.endingEffect?.reactionCards[0].caption, 'NO WAY BRO THIS IS');
+  assert.equal(bp.endingEffect?.reactionCards[0].caption?.length, 18);
+  assert.equal(bp.endingEffect?.reactionCards[1].caption, undefined);
+
+  // QA pass re-sanitizes tampered fields
+  bp.beats[0].sfxCue = 'invalid' as never;
+  bp.beats[0].dutchTiltDeg = 99;
+  const { blueprint: healed } = runStage4QaPass(bp, []);
+  assert.equal(healed.beats[0].sfxCue, undefined);
+  assert.equal(healed.beats[0].dutchTiltDeg, 12);
+});
+
+test('createDemoBlueprint includes fast-cut pauses, narratorTag, sfxCue, dutchTiltDeg, and polaroid captions', () => {
+  const demo = createDemoBlueprint();
+  const gap = Number((demo.beats[1].startTime - demo.beats[0].endTime).toFixed(3));
+  assert.equal(gap, FAST_CUT_PAUSE_SECONDS);
+  assert.ok(demo.beats.some((b) => b.narratorTag === true));
+  assert.ok(demo.beats.some((b) => b.sfxCue !== undefined));
+  assert.ok(demo.beats.some((b) => typeof b.dutchTiltDeg === 'number' && b.dutchTiltDeg !== 0));
+  for (const card of demo.endingEffect?.reactionCards ?? []) {
+    assert.ok(card.caption && card.caption.length <= 18, `Missing/long card caption for ${card.characterId}`);
+  }
+});
+
+import type { ExportResolutionPreset } from '../types/drama';
+import { createPresetBlueprint, STORY_PRESETS } from './demoDrama';
+import { synthesizeComedyBgmPcm } from '../services/sfxSynth';
+
+test('hookBanner normalizes uppercase max 36 chars in validator and QA auto-heal', () => {
+  const presets: ExportResolutionPreset[] = ['720p', '1080p'];
+  assert.equal(presets.length, 2);
+
+  const bp = validateAndNormalizeBlueprint({
+    title: 'Banner Test',
+    hookBanner: '   free   robux challenge gone horribly wrong right now   ',
+    characters: [
+      { id: 'leo', name: 'Leo', position: { x: -1.4, y: 0, z: 0 } },
+      { id: 'max', name: 'Max', position: { x: 1.4, y: 0, z: 0 } },
+    ],
+    beats: [{ speakerId: 'leo', transcript: 'Stop right there bro!' }],
+  });
+
+  assert.equal(bp.hookBanner, 'FREE ROBUX CHALLENGE GONE HORRIBLY W');
+  assert.ok((bp.hookBanner?.length ?? 0) <= 36);
+
+  const blank = validateAndNormalizeBlueprint({
+    characters: [
+      { id: 'leo', name: 'Leo' },
+      { id: 'max', name: 'Max' },
+    ],
+    beats: [{ speakerId: 'leo', transcript: 'Testing blank banner.' }],
+    hookBanner: '     ',
+  });
+  assert.equal(blank.hookBanner, undefined);
+
+  bp.hookBanner = '  $100k   vault   heist  ';
+  const { blueprint: healed } = runStage4QaPass(bp, []);
+  assert.equal(healed.hookBanner, '$100K VAULT HEIST');
+});
+
+test('createPresetBlueprint builds all 6 valid QA-clean @JakessWorld presets', () => {
+  const expectedIds = [
+    'hallway_10k',
+    'vault_button',
+    'quiz_intercom',
+    'last_slice_heist',
+    'thermostat_dad',
+    'free_vip_scam',
+  ];
+  assert.equal(STORY_PRESETS.length, 6);
+  for (const id of expectedIds) {
+    const preset = STORY_PRESETS.find((p) => p.id === id);
+    assert.ok(preset, `Missing STORY_PRESETS entry for "${id}"`);
+
+    const bp = createPresetBlueprint(id);
+    const normalized = validateAndNormalizeBlueprint(bp);
+    const { blueprint: healed, fixes } = runStage4QaPass(normalized, []);
+    assert.equal(fixes.length, 0, `Expected 0 QA fixes for preset "${id}", got: ${JSON.stringify(fixes)}`);
+    assert.ok(healed.beats.length >= 10 && healed.beats.length <= 12);
+    assert.ok(healed.hookBanner && healed.hookBanner.length <= 36);
+    assert.equal(healed.endingEffect?.type, 'grayscale_shock_collage');
+    assert.equal(healed.endingEffect?.triggerBeatIndex, healed.beats.length - 1);
+    assert.equal(healed.endingEffect?.reactionCards.length, 3);
+    assert.equal(healed.beats[healed.beats.length - 1].sfxCue, undefined);
+
+    for (let i = 0; i < healed.characters.length; i++) {
+      for (let j = i + 1; j < healed.characters.length; j++) {
+        const d = Math.hypot(
+          healed.characters[i].position.x - healed.characters[j].position.x,
+          healed.characters[i].position.z - healed.characters[j].position.z,
+        );
+        assert.ok(d >= 1.4, `Preset "${id}" spacing too tight: ${d.toFixed(2)}m`);
+      }
+    }
+  }
+
+  // Fallback to preset #1 for unknown id
+  assert.equal(createPresetBlueprint('nonexistent_preset').title, createDemoBlueprint().title);
+});
+
+test('captionChunks classifies expanded comedy keywords (money, panic, emphasis)', () => {
+  const demo = createDemoBlueprint();
+  const sample = (transcript: string) =>
+    getActiveCaptionChunkState(
+      { ...demo.beats[0], startTime: 0, endTime: 2.0, transcript },
+      0.5,
+      false,
+    );
+
+  const moneyState = sample('Free robux prize!');
+  assert.ok(moneyState);
+  assert.equal(moneyState.words[0].highlight, 'money');
+  assert.equal(moneyState.words[1].highlight, 'money');
+  assert.equal(moneyState.words[2].highlight, 'money');
+
+  const panicState = sample("Don't touch scam!");
+  assert.ok(panicState);
+  assert.equal(panicState.words[0].highlight, 'panic');
+  assert.equal(panicState.words[1].highlight, 'panic');
+  assert.equal(panicState.words[2].highlight, 'panic');
+
+  const emphState = sample('Bro seriously Kevin?');
+  assert.ok(emphState);
+  assert.equal(emphState.words[0].highlight, 'emphasis');
+  assert.equal(emphState.words[1].highlight, 'emphasis');
+  assert.equal(emphState.words[2].highlight, 'emphasis');
+});
+
+test('synthesizeComedyBgmPcm is deterministic, subtle (<= 0.14), and cuts silent at cutOffAtTime', () => {
+  const sr = 48000;
+  const durationSec = 4.0;
+  const cutTime = 2.0;
+
+  const pcmA = synthesizeComedyBgmPcm(durationSec, cutTime, sr);
+  const pcmB = synthesizeComedyBgmPcm(durationSec, cutTime, sr);
+  assert.equal(pcmA.length, Math.round(durationSec * sr));
+  assert.deepEqual(pcmA, pcmB);
+
+  let peakBefore = 0;
+  let peakAfter = 0;
+  const cutIdx = Math.floor(cutTime * sr);
+  const tailStart = Math.min(pcmA.length, cutIdx + Math.ceil(0.02 * sr));
+
+  for (let i = 0; i < pcmA.length; i++) {
+    assert.ok(Number.isFinite(pcmA[i]), `Non-finite BGM sample at ${i}`);
+    const abs = Math.abs(pcmA[i]);
+    if (i < cutIdx && abs > peakBefore) peakBefore = abs;
+    if (i >= tailStart && abs > peakAfter) peakAfter = abs;
+  }
+
+  assert.ok(peakBefore > 0.01, `Expected audible BGM before cutoff, got ${peakBefore}`);
+  assert.ok(peakBefore <= 0.14, `Expected subtle BGM peak <= 0.14, got ${peakBefore}`);
+  assert.equal(peakAfter, 0, `Expected silent BGM after cutoff taper, got ${peakAfter}`);
+});
+
+test('all skills/jakessworld-templates JSON files pass validation and QA with zero fixes', () => {
+  const dir = path.resolve(process.cwd(), 'skills', 'jakessworld-templates');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  assert.ok(files.length >= 3, `Expected at least 3 template blueprints, found ${files.length}`);
+  for (const file of files) {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    const v = validateAndNormalizeBlueprint(raw);
+    const { fixes } = runStage4QaPass(v, []);
+    assert.equal(fixes.length, 0, `Template ${file} produced QA fixes: ${JSON.stringify(fixes)}`);
+    assert.ok(v.hookBanner && v.hookBanner.length <= 36);
+    assert.equal(v.endingEffect?.type, 'grayscale_shock_collage');
+  }
+});
+
+import { computeTargetGapSeconds } from './wavUtils';
+
+test('computeTargetGapSeconds tightens comedic interrupts and extends deadpan breaths', () => {
+  const demo = createDemoBlueprint();
+  const baseBeat = { ...demo.beats[0], expression: 'neutral' as const, narratorTag: false, sfxCue: undefined };
+  const shockedNext = { ...demo.beats[1], expression: 'shocked' as const, narratorTag: false };
+  const narratorNext = { ...demo.beats[1], expression: 'neutral' as const, narratorTag: true };
+  const deadpanBeat = { ...demo.beats[0], expression: 'deadpan' as const, narratorTag: false, sfxCue: undefined };
+  const neutralNext = { ...demo.beats[1], expression: 'neutral' as const, narratorTag: false, sfxCue: undefined, transcript: 'Okay sure thing.' };
+
+  assert.equal(computeTargetGapSeconds(undefined, undefined, DRAMATIC_PAUSE_SECONDS), 0.35);
+  assert.ok(computeTargetGapSeconds(baseBeat, shockedNext, DRAMATIC_PAUSE_SECONDS) < DRAMATIC_PAUSE_SECONDS);
+  assert.ok(computeTargetGapSeconds(baseBeat, narratorNext, DRAMATIC_PAUSE_SECONDS) < DRAMATIC_PAUSE_SECONDS);
+  assert.ok(computeTargetGapSeconds(deadpanBeat, neutralNext, FAST_CUT_PAUSE_SECONDS) > FAST_CUT_PAUSE_SECONDS);
+  assert.equal(computeTargetGapSeconds(baseBeat, shockedNext, 0), 0);
+});
+
+
 
 

@@ -10,8 +10,10 @@ import type {
 } from '../types/drama';
 import {
   normalizeEndingEffect,
+  normalizeHookBanner,
   VALID_EXPRESSIONS,
   VALID_POSES,
+  VALID_SFX_CUES,
 } from './blueprintValidator.ts';
 
 const ROOM_MARGIN = 3.8;
@@ -277,9 +279,22 @@ export function runStage4QaPass(
       ? beat.expression
       : 'neutral';
     const pose: PoseType = VALID_POSES.includes(beat.pose) ? beat.pose : 'idle';
+    const sfxCue =
+      beat.sfxCue && VALID_SFX_CUES.includes(beat.sfxCue) ? beat.sfxCue : undefined;
+    const dutchTiltDeg =
+      typeof beat.dutchTiltDeg === 'number' && Number.isFinite(beat.dutchTiltDeg)
+        ? Number(clamp(beat.dutchTiltDeg, -12, 12).toFixed(1))
+        : undefined;
+    const narratorTag = typeof beat.narratorTag === 'boolean' ? beat.narratorTag : undefined;
+    const {
+      sfxCue: _ignoredSfx,
+      dutchTiltDeg: _ignoredTilt,
+      narratorTag: _ignoredNarrator,
+      ...baseBeat
+    } = beat;
 
     return {
-      ...beat,
+      ...baseBeat,
       expression,
       pose,
       camera: {
@@ -287,6 +302,9 @@ export function runStage4QaPass(
         startOffset: fixOffset(beat.camera.startOffset, 'startOffset'),
         endOffset: fixOffset(beat.camera.endOffset, 'endOffset'),
       },
+      ...(sfxCue ? { sfxCue } : {}),
+      ...(dutchTiltDeg !== undefined ? { dutchTiltDeg } : {}),
+      ...(narratorTag !== undefined ? { narratorTag } : {}),
     };
   });
 
@@ -295,7 +313,12 @@ export function runStage4QaPass(
     nextChars,
     nextBeats.length,
   );
-  const { endingEffect: _ignoredEnding, ...baseBlueprint } = blueprint;
+  const hookBanner = normalizeHookBanner(blueprint.hookBanner);
+  const {
+    endingEffect: _ignoredEnding,
+    hookBanner: _ignoredHookBanner,
+    ...baseBlueprint
+  } = blueprint;
 
   return {
     blueprint: {
@@ -303,6 +326,7 @@ export function runStage4QaPass(
       characters: nextChars,
       beats: nextBeats,
       ...(normalizedEnding ? { endingEffect: normalizedEnding } : {}),
+      ...(hookBanner ? { hookBanner } : {}),
     },
     fixes,
   };

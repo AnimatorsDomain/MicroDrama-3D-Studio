@@ -49,6 +49,11 @@ export class RobloxCharacterRig {
   public readonly faceController: FaceTextureController;
 
   private baseTorsoY = 0.72;
+  private lastPose: PoseType | null = null;
+  private lastExpr: ExpressionType | null = null;
+  private cutPopElapsed = 99;
+  private lastNpcElapsed: number | null = null;
+  private frozenNpcElapsed: number | null = null;
 
   constructor(spec: CharacterSpec, contactShadowTexture: THREE.Texture) {
     this.spec = spec;
@@ -770,24 +775,97 @@ export class RobloxCharacterRig {
     expression: ExpressionType;
     pose: PoseType;
     lookAtWorldPos: THREE.Vector3 | null;
+    beatElapsed?: number;
+    isFrozen?: boolean;
   }): void {
-    const { dt, elapsed, isSpeaking, mouthOpen, expression, pose, lookAtWorldPos } = params;
+    const {
+      dt,
+      elapsed,
+      isSpeaking,
+      mouthOpen,
+      expression,
+      pose,
+      lookAtWorldPos,
+      beatElapsed,
+      isFrozen,
+    } = params;
+    const frozen = Boolean(isFrozen);
+
+    if (frozen) {
+      this.lastPose = pose;
+      this.lastExpr = expression;
+      this.cutPopElapsed = 99;
+    } else {
+      if (
+        (this.lastPose !== null && this.lastPose !== pose) ||
+        (this.lastExpr !== null && this.lastExpr !== expression)
+      ) {
+        this.cutPopElapsed = 0;
+      }
+      this.lastPose = pose;
+      this.lastExpr = expression;
+      this.cutPopElapsed = Math.min(this.cutPopElapsed + Math.max(0, dt), 10);
+    }
+
+    // Snappy beat-cut squash-and-stretch anticipation pop (disabled cleanly when frozen)
+    let squashY = 1;
+    let squashXZ = 1;
+    if (!frozen) {
+      const popT =
+        beatElapsed !== undefined && isSpeaking
+          ? Math.max(0, beatElapsed)
+          : this.cutPopElapsed;
+      if (popT >= 0 && popT < 0.28) {
+        const u = popT / 0.28;
+        const popWave = Math.sin(u * Math.PI * 2.2 - 0.35) * Math.exp(-u * 2.6);
+        squashY = 1 + popWave * 0.14;
+        squashXZ = 1 - popWave * 0.085;
+      }
+    }
+    this.root.scale.set(squashXZ, squashY, squashXZ);
 
     const blinkPhase = (elapsed + Math.abs(this.root.position.x) * 0.7) % 3.6;
-    const isBlinking = blinkPhase > 3.45;
-    this.faceController.redraw(expression, isSpeaking && mouthOpen, isBlinking);
+    const isBlinking = !frozen && blinkPhase > 3.45;
+    this.faceController.redraw(expression, !frozen && isSpeaking && mouthOpen, isBlinking);
 
-    const breathSpeed = isSpeaking ? 3.2 : 2.0;
-    const breathAmp = isSpeaking ? 0.022 : 0.012;
-    const breath = Math.sin(elapsed * breathSpeed + this.root.position.x) * breathAmp;
-    const swayZ = Math.sin(elapsed * 1.15 + this.root.position.z) * 0.018;
-    this.pelvis.position.y = this.baseTorsoY + breath;
+    // Livelier breathing & subtle comic sway (zeroed completely when frozen)
+    const breathSpeed = isSpeaking ? 4.6 : 2.3;
+    const breathAmp = isSpeaking ? 0.03 : 0.016;
+    const breath = frozen
+      ? 0
+      : Math.sin(elapsed * breathSpeed + this.root.position.x) * breathAmp;
+    const swayZ = frozen
+      ? 0
+      : Math.sin(elapsed * (isSpeaking ? 2.4 : 1.35) + this.root.position.z) *
+        (isSpeaking ? 0.034 : 0.02);
+
+    // Micro shake jitter on high-intensity rage/shock reactions (zeroed when frozen)
+    const jitterAmp = frozen
+      ? 0
+      : expression === 'mindblown'
+        ? 0.022
+        : expression === 'shocked'
+          ? 0.016
+          : expression === 'angry'
+            ? 0.013
+            : 0;
+    const jitterX =
+      jitterAmp > 0 ? Math.sin(elapsed * 92 + this.root.position.x * 3.1) * jitterAmp : 0;
+    const jitterHeadYaw =
+      jitterAmp > 0 ? Math.cos(elapsed * 107 + this.root.position.z * 2.3) * jitterAmp * 2.4 : 0;
+    const jitterHeadRoll =
+      jitterAmp > 0 ? Math.sin(elapsed * 121 + this.root.position.x) * jitterAmp * 1.9 : 0;
+
+    this.pelvis.position.x = jitterX;
     this.pelvis.rotation.z = swayZ;
 
-    const slerpAlpha = 1 - Math.exp(-7 * Math.max(dt, 0.016));
+    const torsoSlerpAlpha = frozen ? 1 : 1 - Math.exp(-8 * Math.max(dt, 0.016));
+    const headSlerpAlpha = frozen ? 1 : 1 - Math.exp(-11 * Math.max(dt, 0.016));
+    const limbAlpha = frozen ? 1 : 1 - Math.exp(-10 * Math.max(dt, 0.016));
+
     let targetHeadYaw = 0;
     let targetHeadPitch = 0;
-    let targetHeadRoll = 0;
+    let targetHeadRoll = jitterHeadRoll;
     let targetTorsoYaw = 0;
 
     if (lookAtWorldPos) {
@@ -798,13 +876,44 @@ export class RobloxCharacterRig {
       while (relYaw > Math.PI) relYaw -= Math.PI * 2;
       while (relYaw < -Math.PI) relYaw += Math.PI * 2;
 
-      targetTorsoYaw = THREE.MathUtils.clamp(relYaw * 0.2, -0.18, 0.18);
-      targetHeadYaw = THREE.MathUtils.clamp(relYaw * 0.4, -0.32, 0.32);
-      targetHeadPitch = isSpeaking ? Math.sin(elapsed * 5.2) * 0.05 : 0;
+      targetTorsoYaw = THREE.MathUtils.clamp(relYaw * 0.3, -0.28, 0.28);
+      targetHeadYaw = THREE.MathUtils.clamp(relYaw * 0.68, -0.58, 0.58);
+    }
+    targetHeadYaw += jitterHeadYaw;
+
+    // Expressive head bob / nod when not frozen
+    if (!frozen) {
+      if (expression === 'dumb') {
+        // Goofy slow head bob + dopey tilt
+        targetHeadPitch += Math.sin(elapsed * 2.7 + this.root.position.x) * 0.08 - 0.04;
+        targetHeadRoll += Math.sin(elapsed * 1.9 + 0.6) * 0.12;
+      } else if (isSpeaking) {
+        if (expression === 'deadpan') {
+          targetHeadPitch += Math.sin(elapsed * 5.0) * 0.022;
+        } else {
+          const pitchAmp = pose === 'facepalm' ? 0.028 : 0.065;
+          targetHeadPitch += Math.sin(elapsed * 7.2) * pitchAmp;
+          targetHeadRoll += Math.sin(elapsed * 3.8) * 0.032;
+        }
+      }
+    } else if (expression === 'dumb') {
+      // Static goofy head tilt on freeze-frame
+      targetHeadPitch += -0.04;
+      targetHeadRoll += 0.08;
     }
 
     let torsoPitch = 0;
     let pelvisBounceY = 0;
+    if (!frozen && isSpeaking) {
+      if (expression === 'deadpan') {
+        pelvisBounceY = Math.abs(Math.sin(elapsed * 5.6)) * 0.006;
+      } else if (expression === 'dumb') {
+        pelvisBounceY = Math.abs(Math.sin(elapsed * 3.4)) * 0.016;
+      } else {
+        pelvisBounceY = Math.abs(Math.sin(elapsed * 8.2)) * 0.024;
+      }
+    }
+
     let lArmX = 0.06;
     let lArmZ = 0.1;
     let lElbowX = -0.18;
@@ -813,101 +922,110 @@ export class RobloxCharacterRig {
     let rArmZ = -0.1;
     let rElbowX = -0.18;
     let rElbowZ = 0;
-    let lLegX = 0;
-    let rLegX = 0;
+    const lLegX = 0;
+    const rLegX = 0;
     let lKneeX = 0.04;
     let rKneeX = 0.04;
 
     if (pose === 'hands_on_head') {
-      // Arms raised wide to frame ears/hair cleanly at x≈±0.43, y≈1.15 without blocking eyes/tears
+      // Arms raised wide to frame ears/hair cleanly at x≈±0.43, z≈0.10 without blocking eyes/tears
+      const speakTremor = !frozen && isSpeaking ? Math.abs(Math.sin(elapsed * 7.0)) * 0.05 : 0;
       lArmX = -2.85;
-      lArmZ = 0.28;
+      lArmZ = 0.28 + speakTremor;
       lElbowX = -0.25;
       lElbowZ = -0.6;
       rArmX = -2.85;
-      rArmZ = -0.28;
+      rArmZ = -0.28 - speakTremor;
       rElbowX = -0.25;
       rElbowZ = 0.6;
       torsoPitch = -0.06;
     } else if (pose === 'wave') {
-      // Right arm raised high & waving smoothly outward away from face
-      const waveOsc = Math.sin(elapsed * 8.5);
+      // Right arm raised high & waving smoothly outward away from face + friendly left-arm speaking articulation
+      const waveOsc = frozen ? 0.45 : Math.sin(elapsed * 8.5);
       rArmX = -2.55;
-      rArmZ = -0.42;
+      rArmZ = -0.42 - (!frozen && isSpeaking ? Math.sin(elapsed * 4.25) * 0.06 : 0);
       rElbowX = -0.1;
       rElbowZ = -0.17 + waveOsc * 0.25;
-      lArmX = 0.08;
-      lArmZ = 0.16;
-      lElbowX = -0.24;
-      targetHeadRoll = -0.08;
+      lArmX = !frozen && isSpeaking ? -0.1 + Math.sin(elapsed * 4.8) * 0.14 : 0.08;
+      lArmZ = 0.18;
+      lElbowX = !frozen && isSpeaking ? -0.46 + Math.cos(elapsed * 4.8) * 0.16 : -0.24;
+      targetHeadRoll += -0.08;
     } else if (pose === 'shrug') {
-      // Both arms flared outward with cheeky head tilt and subtle lift
-      const lift = Math.abs(Math.sin(elapsed * 3.0)) * 0.025;
-      lArmX = -0.5;
-      lArmZ = 0.55;
-      lElbowX = -1.15;
-      lElbowZ = 0.35;
-      rArmX = -0.5;
-      rArmZ = -0.55;
-      rElbowX = -1.15;
-      rElbowZ = -0.35;
+      // Both arms flared outward with rhythmic double-beat speaking shrug & cheeky head tilt
+      const lift = frozen ? 0 : Math.abs(Math.sin(elapsed * 3.0)) * 0.025;
+      const shrugBeat = !frozen && isSpeaking ? Math.sin(elapsed * 5.8) : 0;
+      lArmX = -0.5 - shrugBeat * 0.1;
+      lArmZ = 0.55 + Math.abs(shrugBeat) * 0.1;
+      lElbowX = -1.15 - shrugBeat * 0.08;
+      lElbowZ = 0.35 + shrugBeat * 0.14;
+      rArmX = -0.5 + shrugBeat * 0.08;
+      rArmZ = -0.55 - Math.abs(shrugBeat) * 0.1;
+      rElbowX = -1.15 + shrugBeat * 0.08;
+      rElbowZ = -0.35 - shrugBeat * 0.14;
       torsoPitch = -0.04;
-      targetHeadRoll = 0.14;
-      pelvisBounceY = lift;
+      targetHeadRoll += 0.14;
+      pelvisBounceY += lift;
     } else if (pose === 'facepalm') {
-      // Right hand raised cleanly in front of brow/forehead (z≈0.38) with slight head bow to avoid clipping
-      rArmX = -2.32;
+      // Right hand raised cleanly in front of brow/forehead (z≈0.39) with slight head bow to avoid clipping
+      rArmX = -2.28;
       rArmZ = 0.26;
       rElbowX = -0.05;
       rElbowZ = 0.42;
-      lArmX = 0.12;
-      lArmZ = 0.14;
-      lElbowX = -0.28;
+      lArmX = !frozen && isSpeaking ? 0.12 + Math.sin(elapsed * 5.2) * 0.12 : 0.12;
+      lArmZ = 0.16;
+      lElbowX = !frozen && isSpeaking ? -0.36 + Math.cos(elapsed * 5.2) * 0.14 : -0.28;
       torsoPitch = 0.12;
-      targetHeadPitch += 0.18;
-      targetHeadRoll = 0.08;
+      targetHeadPitch += 0.15;
+      targetHeadRoll += 0.08;
+      if (!frozen && isSpeaking) {
+        targetHeadYaw += Math.sin(elapsed * 4.2) * 0.05;
+      }
     } else if (pose === 'celebrate') {
-      // Both arms flung high & wide outward with happy bounce
-      const bounce = Math.abs(Math.sin(elapsed * 7.2));
-      lArmX = -2.75 + bounce * 0.12;
-      lArmZ = 0.42 + bounce * 0.1;
-      lElbowX = -0.05;
+      // Both arms flung high & wide outward with happy rhythmic pumping bounce
+      const bounce = frozen ? 0.85 : Math.abs(Math.sin(elapsed * 7.2));
+      const lPump = !frozen && isSpeaking ? Math.sin(elapsed * 8.4) * 0.16 : 0;
+      const rPump = !frozen && isSpeaking ? Math.sin(elapsed * 8.4 + Math.PI * 0.65) * 0.16 : 0;
+      lArmX = -2.75 + bounce * 0.12 + lPump;
+      lArmZ = 0.42 + bounce * 0.1 + Math.max(0, lPump) * 0.25;
+      lElbowX = -0.05 - Math.abs(lPump) * 0.45;
       lElbowZ = 0.06;
-      rArmX = -2.75 + bounce * 0.12;
-      rArmZ = -0.42 - bounce * 0.1;
-      rElbowX = -0.05;
+      rArmX = -2.75 + bounce * 0.12 + rPump;
+      rArmZ = -0.42 - bounce * 0.1 - Math.max(0, rPump) * 0.25;
+      rElbowX = -0.05 - Math.abs(rPump) * 0.45;
       rElbowZ = -0.06;
       torsoPitch = -0.08;
-      pelvisBounceY = bounce * 0.09;
+      pelvisBounceY += frozen ? 0 : bounce * 0.09;
       lKneeX = 0.04 + (1 - bounce) * 0.1;
       rKneeX = 0.04 + (1 - bounce) * 0.1;
     } else if (pose === 'think') {
-      // Right hand raised near chin, left arm tucked across waist, thoughtful head tilt
+      // Right hand near chin (non-clipping), left arm rhythmic gesturing while explaining a "genius" scheme
+      const thinkPulse = !frozen && isSpeaking ? Math.sin(elapsed * 4.6) : 0;
       rArmX = -1.4;
       rArmZ = 0.25;
-      rElbowX = -1.12;
+      rElbowX = -1.12 + thinkPulse * 0.06;
       rElbowZ = 0.85;
-      lArmX = -0.35;
-      lArmZ = 0.22;
-      lElbowX = -0.95;
+      lArmX = !frozen && isSpeaking ? -0.44 + Math.sin(elapsed * 5.0) * 0.16 : -0.35;
+      lArmZ = 0.22 + (!frozen && isSpeaking ? Math.max(0, Math.cos(elapsed * 5.0)) * 0.08 : 0);
+      lElbowX = !frozen && isSpeaking ? -0.95 + Math.cos(elapsed * 5.0) * 0.18 : -0.95;
       lElbowZ = -0.35;
       targetHeadPitch += -0.05;
-      targetHeadRoll = -0.15;
+      targetHeadRoll += -0.15;
     } else if (pose === 'pointing') {
-      rArmX = -1.25 + (isSpeaking ? Math.sin(elapsed * 6.5) * 0.08 : 0);
+      const jab = !frozen && isSpeaking ? Math.sin(elapsed * 7.2) : 0;
+      rArmX = -1.25 + jab * 0.11;
       rArmZ = -0.06;
-      rElbowX = -0.22;
-      lArmX = 0.16;
+      rElbowX = -0.22 + (!frozen && isSpeaking ? Math.cos(elapsed * 7.2) * 0.08 : 0);
+      lArmX = !frozen && isSpeaking ? 0.1 + Math.sin(elapsed * 4.8) * 0.12 : 0.16;
       lArmZ = 0.16;
-      lElbowX = -0.35;
-      torsoPitch = 0.08;
+      lElbowX = !frozen && isSpeaking ? -0.42 + Math.cos(elapsed * 4.8) * 0.14 : -0.35;
+      torsoPitch = 0.1;
     } else if (pose === 'holding_phone') {
       rArmX = -0.75;
       rArmZ = 0.18;
       rElbowX = -0.82;
-      lArmX = 0.14;
-      lArmZ = 0.14;
-      lElbowX = -0.28;
+      lArmX = !frozen && isSpeaking ? -0.06 + Math.sin(elapsed * 4.6) * 0.14 : 0.14;
+      lArmZ = 0.16;
+      lElbowX = !frozen && isSpeaking ? -0.46 + Math.cos(elapsed * 4.6) * 0.16 : -0.28;
       targetHeadPitch += 0.14;
     } else if (pose === 'crossed_arms') {
       lArmX = -0.75;
@@ -928,12 +1046,61 @@ export class RobloxCharacterRig {
       lKneeX = 0.12;
       rKneeX = 0.12;
     } else if (isSpeaking) {
-      lArmX = -0.24 + Math.sin(elapsed * 4.5) * 0.14;
-      lElbowX = -0.58 + Math.sin(elapsed * 4.5 + 0.5) * 0.18;
-      rArmX = -0.34 + Math.cos(elapsed * 4.1) * 0.16;
-      rElbowX = -0.64 + Math.cos(elapsed * 4.1 + 0.4) * 0.2;
-      lArmZ = 0.2;
-      rArmZ = -0.2;
+      if (frozen) {
+        lArmX = -0.26;
+        lArmZ = 0.22;
+        lElbowX = -0.62;
+        lElbowZ = -0.06;
+        rArmX = -0.34;
+        rArmZ = -0.22;
+        rElbowX = -0.68;
+        rElbowZ = 0.06;
+      } else {
+        lArmX = -0.26 + Math.sin(elapsed * 5.2) * 0.18;
+        lArmZ = 0.22 + Math.sin(elapsed * 2.6) * 0.06;
+        lElbowX = -0.62 + Math.sin(elapsed * 5.2 + 0.6) * 0.22;
+        lElbowZ = -0.06 + Math.cos(elapsed * 3.9) * 0.08;
+        rArmX = -0.34 + Math.cos(elapsed * 4.7) * 0.2;
+        rArmZ = -0.22 - Math.cos(elapsed * 2.4) * 0.06;
+        rElbowX = -0.68 + Math.cos(elapsed * 4.7 + 0.5) * 0.24;
+        rElbowZ = 0.06 + Math.sin(elapsed * 3.6) * 0.08;
+      }
+    } else if (!frozen) {
+      lArmX = 0.06 + Math.sin(elapsed * 1.5 + this.root.position.x) * 0.025;
+      rArmX = 0.06 - Math.sin(elapsed * 1.5 + this.root.position.x) * 0.025;
+    }
+
+    // Expression-driven comedic posture overlays
+    if (expression === 'shocked' || expression === 'mindblown') {
+      if (pose !== 'slumped' && pose !== 'facepalm') {
+        torsoPitch = -0.11;
+      }
+    } else if (expression === 'angry') {
+      if (pose !== 'slumped' && pose !== 'celebrate' && pose !== 'hands_on_head') {
+        torsoPitch = Math.max(torsoPitch, pose === 'pointing' ? 0.14 : 0.11);
+      }
+    } else if (expression === 'laugh') {
+      if (pose !== 'slumped' && pose !== 'facepalm') {
+        torsoPitch = Math.min(torsoPitch, -0.05);
+      }
+    } else if (expression === 'cry') {
+      if (pose !== 'celebrate' && pose !== 'hands_on_head') {
+        torsoPitch = Math.max(torsoPitch, 0.06);
+      }
+    }
+
+    // Subtle upper-body emphasis bounce while speaking (stopped cleanly when frozen)
+    if (!frozen && isSpeaking) {
+      const emphasisAmp =
+        expression === 'deadpan'
+          ? 0.008
+          : pose === 'facepalm'
+            ? 0.014
+            : expression === 'dumb'
+              ? 0.022
+              : 0.028;
+      const emphasisSpeed = expression === 'dumb' ? 2.5 : 8.2;
+      torsoPitch += Math.sin(elapsed * emphasisSpeed) * emphasisAmp;
     }
 
     this.pelvis.position.y = this.baseTorsoY + breath + pelvisBounceY;
@@ -941,13 +1108,12 @@ export class RobloxCharacterRig {
 
     _euler.set(torsoPitch, targetTorsoYaw, 0, 'YXZ');
     _desiredTorsoQuat.setFromEuler(_euler);
-    this.torso.quaternion.slerp(_desiredTorsoQuat, slerpAlpha);
+    this.torso.quaternion.slerp(_desiredTorsoQuat, torsoSlerpAlpha);
 
     _euler.set(targetHeadPitch, targetHeadYaw, targetHeadRoll, 'YXZ');
     _desiredHeadQuat.setFromEuler(_euler);
-    this.head.quaternion.slerp(_desiredHeadQuat, slerpAlpha);
+    this.head.quaternion.slerp(_desiredHeadQuat, headSlerpAlpha);
 
-    const limbAlpha = 1 - Math.exp(-9 * Math.max(dt, 0.016));
     this.leftShoulder.rotation.x = THREE.MathUtils.lerp(this.leftShoulder.rotation.x, lArmX, limbAlpha);
     this.leftShoulder.rotation.z = THREE.MathUtils.lerp(this.leftShoulder.rotation.z, lArmZ, limbAlpha);
     this.leftElbow.rotation.x = THREE.MathUtils.lerp(this.leftElbow.rotation.x, lElbowX, limbAlpha);
@@ -971,34 +1137,66 @@ export class RobloxCharacterRig {
     speed: number;
     phaseOffset: number;
     baseRotationY: number;
+    isFrozen?: boolean;
   }): void {
-    const { elapsed, mode, laneZ, minX, maxX, speed, phaseOffset, baseRotationY } = params;
-    const blinkPhase = (elapsed + phaseOffset * 1.3) % 4.1;
-    this.faceController.redraw('neutral', false, blinkPhase > 3.96);
+    const {
+      elapsed,
+      mode,
+      laneZ,
+      minX,
+      maxX,
+      speed,
+      phaseOffset,
+      baseRotationY,
+      isFrozen,
+    } = params;
+
+    const frozen = Boolean(isFrozen);
+    let tEval = elapsed;
+    if (frozen) {
+      if (this.frozenNpcElapsed === null) {
+        this.frozenNpcElapsed =
+          this.lastNpcElapsed !== null && Math.abs(elapsed - this.lastNpcElapsed) <= 0.35
+            ? this.lastNpcElapsed
+            : elapsed;
+      }
+      tEval = this.frozenNpcElapsed;
+    } else {
+      this.frozenNpcElapsed = null;
+      this.lastNpcElapsed = elapsed;
+    }
+
+    const blinkPhase = (tEval + phaseOffset * 1.3) % 4.1;
+    this.faceController.redraw('neutral', false, !frozen && blinkPhase > 3.96);
+
+    this.root.scale.set(1, 1, 1);
+    this.pelvis.position.x = 0;
+    this.pelvis.rotation.z = 0;
+    this.torso.rotation.set(0, 0, 0);
 
     if (mode === 'walk') {
       const span = Math.max(0.5, maxX - minX);
-      const t = (elapsed * speed + phaseOffset) % (span * 2);
+      const t = (tEval * speed + phaseOffset) % (span * 2);
       const forward = t <= span;
       const x = forward ? minX + t : maxX - (t - span);
       this.root.position.set(x, 0, laneZ);
       this.root.rotation.y = forward ? Math.PI / 2 : -Math.PI / 2;
 
-      const stride = Math.sin(elapsed * speed * 4.8 + phaseOffset);
+      const stride = Math.sin(tEval * speed * 4.8 + phaseOffset);
       this.pelvis.position.y = this.baseTorsoY + Math.abs(stride) * 0.032;
       this.leftHip.rotation.x = stride * 0.5;
       this.rightHip.rotation.x = -stride * 0.5;
       this.leftKnee.rotation.x = Math.max(0, -stride) * 0.45;
       this.rightKnee.rotation.x = Math.max(0, stride) * 0.45;
-      this.leftShoulder.rotation.x = -stride * 0.4;
-      this.rightShoulder.rotation.x = stride * 0.4;
+      this.leftShoulder.rotation.set(-stride * 0.4, 0, 0.08);
+      this.rightShoulder.rotation.set(stride * 0.4, 0, -0.08);
       this.leftElbow.rotation.set(-0.35, 0, 0);
       this.rightElbow.rotation.set(-0.35, 0, 0);
       this.phoneProp.visible = false;
-      this.head.rotation.set(0, Math.sin(elapsed * 0.9 + phaseOffset) * 0.12, 0);
+      this.head.rotation.set(0, Math.sin(tEval * 0.9 + phaseOffset) * 0.12, 0);
     } else if (mode === 'phone') {
       this.root.rotation.y = baseRotationY;
-      this.pelvis.position.y = this.baseTorsoY + Math.sin(elapsed * 1.8 + phaseOffset) * 0.012;
+      this.pelvis.position.y = this.baseTorsoY + Math.sin(tEval * 1.8 + phaseOffset) * 0.012;
       this.rightShoulder.rotation.set(-0.75, 0, 0.18);
       this.rightElbow.rotation.set(-0.82, 0, 0);
       this.leftShoulder.rotation.set(0.12, 0, 0.14);
@@ -1008,13 +1206,13 @@ export class RobloxCharacterRig {
       this.leftKnee.rotation.x = 0;
       this.rightKnee.rotation.x = 0;
       this.phoneProp.visible = true;
-      this.head.rotation.set(0.16 + Math.sin(elapsed * 1.5 + phaseOffset) * 0.05, 0, 0);
+      this.head.rotation.set(0.16 + Math.sin(tEval * 1.5 + phaseOffset) * 0.05, 0, 0);
     } else {
       this.root.rotation.y = baseRotationY;
-      this.pelvis.position.y = this.baseTorsoY + Math.sin(elapsed * 2.1 + phaseOffset) * 0.014;
-      this.leftShoulder.rotation.set(-0.2 + Math.sin(elapsed * 2.8 + phaseOffset) * 0.12, 0, 0.18);
+      this.pelvis.position.y = this.baseTorsoY + Math.sin(tEval * 2.1 + phaseOffset) * 0.014;
+      this.leftShoulder.rotation.set(-0.2 + Math.sin(tEval * 2.8 + phaseOffset) * 0.12, 0, 0.18);
       this.leftElbow.rotation.set(-0.48, 0, 0);
-      this.rightShoulder.rotation.set(-0.28 + Math.cos(elapsed * 2.4 + phaseOffset) * 0.14, 0, -0.18);
+      this.rightShoulder.rotation.set(-0.28 + Math.cos(tEval * 2.4 + phaseOffset) * 0.14, 0, -0.18);
       this.rightElbow.rotation.set(-0.55, 0, 0);
       this.leftHip.rotation.x = 0;
       this.rightHip.rotation.x = 0;
@@ -1022,8 +1220,8 @@ export class RobloxCharacterRig {
       this.rightKnee.rotation.x = 0;
       this.phoneProp.visible = false;
       this.head.rotation.set(
-        Math.sin(elapsed * 2.6 + phaseOffset) * 0.08,
-        Math.sin(elapsed * 1.1 + phaseOffset) * 0.2,
+        Math.sin(tEval * 2.6 + phaseOffset) * 0.08,
+        Math.sin(tEval * 1.1 + phaseOffset) * 0.2,
         0,
       );
     }

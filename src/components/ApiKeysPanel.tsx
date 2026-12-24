@@ -48,14 +48,25 @@ export function ApiKeysPanel({
 
   return (
     <div className="space-y-4">
-      <div className="p-3 rounded-lg bg-zinc-900/70 border border-zinc-800 space-y-1.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
-          <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>Bring Your Own Keys (BYOK)</span>
+      <div className="p-3 rounded-lg bg-zinc-900/75 border border-zinc-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+            <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Bring Your Own Keys (BYOK)</span>
+          </div>
+          <span className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-[10px] text-zinc-400">
+            Local Vault
+          </span>
         </div>
         <p className="text-[11px] text-zinc-400 leading-relaxed">
           Drop in your own Google AI Studio, OpenAI, and ElevenLabs keys. Each character gets locked 1-to-1 to a distinct voice for the entire episode.
         </p>
+        <div className="px-2.5 py-1.5 rounded-md bg-zinc-950/90 border border-zinc-800/90 text-[11px] text-zinc-300 flex items-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="font-medium">
+            Scripts: Google AI Studio / OpenAI · Voices: ElevenLabs / OpenAI / Gemini
+          </span>
+        </div>
       </div>
 
       {/* Script & Director LLM Provider */}
@@ -95,8 +106,12 @@ export function ApiKeysPanel({
             <label htmlFor="byok-gemini-key" className="text-[11px] font-medium text-zinc-300">
               Google AI Studio API Key
             </label>
-            {serverKeys.gemini && !config.geminiKey.trim() && (
+            {config.geminiKey.trim() ? (
+              <span className="text-[10px] text-amber-400 font-medium">Custom key active</span>
+            ) : serverKeys.gemini ? (
               <span className="text-[10px] text-emerald-400">Server key available</span>
+            ) : (
+              <span className="text-[10px] text-zinc-500">Optional if OpenAI set</span>
             )}
           </div>
           <div className="flex items-center gap-1.5">
@@ -154,8 +169,12 @@ export function ApiKeysPanel({
             <label htmlFor="byok-openai-key" className="text-[11px] font-medium text-zinc-300">
               OpenAI API Key
             </label>
-            {serverKeys.openai && !config.openaiKey.trim() && (
+            {config.openaiKey.trim() ? (
+              <span className="text-[10px] text-amber-400 font-medium">Custom key active</span>
+            ) : serverKeys.openai ? (
               <span className="text-[10px] text-emerald-400">Server key available</span>
+            ) : (
+              <span className="text-[10px] text-zinc-500">Scripts & fallback voices</span>
             )}
           </div>
           <div className="flex items-center gap-1.5">
@@ -245,8 +264,12 @@ export function ApiKeysPanel({
             <label htmlFor="byok-eleven-key" className="text-[11px] font-medium text-zinc-300">
               ElevenLabs API Key
             </label>
-            {serverKeys.elevenlabs && !config.elevenLabsKey.trim() && (
+            {config.elevenLabsKey.trim() ? (
+              <span className="text-[10px] text-amber-400 font-medium">Custom key active</span>
+            ) : serverKeys.elevenlabs ? (
               <span className="text-[10px] text-emerald-400">Server key available</span>
+            ) : (
+              <span className="text-[10px] text-zinc-500">Top voice quality</span>
             )}
           </div>
           <div className="flex items-center gap-1.5">
